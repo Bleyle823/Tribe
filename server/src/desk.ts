@@ -309,17 +309,17 @@ function inTurn<T>(screenId: string, work: () => Promise<T>): Promise<T> {
   return next;
 }
 
-async function dress(bot: DeskBot, screenId: string, manageChrome: boolean, flags: string, what: string): Promise<void> {
+async function dress(bot: DeskBot, screenId: string, manageChrome: boolean, flags: string, what: string, computerId?: string): Promise<void> {
   if (!/^[\w.-]+$/.test(bot.id)) throw new Error(`bot id ${JSON.stringify(bot.id)} cannot be used as a folder name`);
   const n = displayNumber(screenId);
   if (!Number.isInteger(n)) throw new Error(`unknown screen ${screenId}`);
   const { stamp, payload } = lookFor(bot, manageChrome);
   const args = ['go', String(n), bundle().hash, stamp, flags || '-', payload];
-  let reply = await script(args, screenId);
+  let reply = await script(args, screenId, 60, computerId);
   if (reply.kind === 'NOBASE' || reply.kind === 'NONE') {
-    basePromise = null;                 // whatever we knew about the computer is out of date
-    await ensureDeskBase();
-    reply = await script(args, screenId);
+    basePromises.delete(baseKey(computerId));
+    await ensureDeskBase(computerId);
+    reply = await script(args, screenId, 60, computerId);
     if (reply.kind === 'NOBASE') throw new Error(`${what} failed: the desktop scripts on the computer do not run (${reply.raw.trim().slice(-200)})`);
   }
   await finish(reply, what, 240);
@@ -329,21 +329,23 @@ async function dress(bot: DeskBot, screenId: string, manageChrome: boolean, flag
  *  - manageChrome (default true): start this bot's Chrome (own profile, own DevTools port, maximized, on its home screen) if it isn't running.
  *    false = this screen already has someone else's Chrome that must NEVER be started, killed or restarted by us (the primary bot's live browser); still do wallpaper, dock, hidden panel, light theme.
  *  - restartChrome (default false): restart our Chrome so it picks up a new look. Ignored when manageChrome is false. */
-export function dressScreen(bot: DeskBot, screenId: string, opts?: { manageChrome?: boolean; restartChrome?: boolean }): Promise<void> {
+export function dressScreen(bot: DeskBot, screenId: string, opts?: { manageChrome?: boolean; restartChrome?: boolean; computerId?: string }): Promise<void> {
   const manage = opts?.manageChrome !== false;
-  return inTurn(screenId, () => dress(bot, screenId, manage, manage && opts?.restartChrome ? 'r' : '', `dressing screen ${screenId}`));
+  const cid = opts?.computerId;
+  return inTurn(screenId, () => dress(bot, screenId, manage, manage && opts?.restartChrome ? 'r' : '', `dressing screen ${screenId}`, cid));
 }
 
 /** Back to a clean start: close every app window on the screen except the desktop pieces, then (if manageChrome) bring Chrome back on the home screen. Logins in the profile stay. */
-export function resetScreen(bot: DeskBot, screenId: string, opts?: { manageChrome?: boolean }): Promise<void> {
-  return inTurn(screenId, () => dress(bot, screenId, opts?.manageChrome !== false, 'x', `resetting screen ${screenId}`));
+export function resetScreen(bot: DeskBot, screenId: string, opts?: { manageChrome?: boolean; computerId?: string }): Promise<void> {
+  const cid = opts?.computerId;
+  return inTurn(screenId, () => dress(bot, screenId, opts?.manageChrome !== false, 'x', `resetting screen ${screenId}`, cid));
 }
 
 /** The bot is gone: stop its Chrome, dock and anything else we started for that screen (do not delete the Orgo screen itself, and leave the profile dir). */
-export function undressScreen(botId: string, screenId: string): Promise<void> {
+export function undressScreen(botId: string, screenId: string, opts?: { computerId?: string }): Promise<void> {
   return inTurn(screenId, async () => {
     if (botId && !/^[\w.-]+$/.test(botId)) throw new Error(`bot id ${JSON.stringify(botId)} cannot be used as a folder name`);
-    const reply = await script(['undress', String(displayNumber(screenId)), botId], screenId, 90);
+    const reply = await script(['undress', String(displayNumber(screenId)), botId], screenId, 90, opts?.computerId);
     // No scripts on the computer means nothing of ours runs there either.
     if (reply.kind === 'NOBASE' && !reply.raw.includes('Traceback')) return;
     if (reply.kind !== 'DONE') throw new Error(`undressing screen ${screenId} failed: ${reply.raw.trim().slice(-300)}`);
