@@ -9,7 +9,7 @@ import { createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress,
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
-import { assignEngine, provisionEngine, removeEngine, syncPersona } from './engine.js';
+import { removeEngine, syncPersona } from './engine.js';
 import { deleteMemory, listMemories, memoryBot } from './engine-memory.js';
 import { orgo } from './orgo.js';
 import { catalog, composioReady, connectedToolkits, deleteConnection, disconnect, googleProfile, startConnect, startGoogleLogin, toolkitInfo } from './composio.js';
@@ -17,83 +17,16 @@ import { runRoutine, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
 import { dispatchRoomMessage } from './agent/rooms.js';
 import { voiceApi } from './voice.js';
-import type { AvatarColor, AvatarShape, DeskRole, Toolkit } from './types.js';
-import { normalizeSubname, patchBotIdentity } from './desk/botFleet.js';
+import type { DeskRole, Toolkit } from './types.js';
+import { patchBotIdentity } from './desk/botFleet.js';
+import { ensureDeskAgentsForUser } from './desk/seedAgents.js';
+import { createBot, UserError } from './createBot.js';
 
 export const api = new Hono<AuthVars>();
-
-const SHAPES: AvatarShape[] = ['blob', 'pebble', 'bean', 'egg', 'squircle', 'tablet', 'capsule', 'cylinder', 'hex', 'gem', 'crystal', 'wedge', 'shield', 'dome', 'arch', 'cloud', 'teardrop', 'leaf', 'square', 'sparkle', 'clover', 'flower', 'heart', 'house', 'star'];
-const COLORS: AvatarColor[] = ['black', 'brown', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'violet', 'magenta', 'gray'];
-
-function hashPick<T>(id: string, list: T[]): T {
-  let h = 0x811c9dc5;
-  for (const ch of id) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
-  return list[h % list.length];
-}
 
 /** JSON that is safe to embed inside an inline <script>: `<` can't close the tag and line separators can't break the statement. */
 export function jsonForScript(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-}
-
-/** Thrown for things the user can fix; the message is shown to them. */
-class UserError extends Error {}
-
-const agentCount = () => (db.prepare("SELECT COUNT(*) n FROM bots WHERE COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0").get() as any).n as number;
-
-function createBot(userId: string, b: {
-  name: string;
-  label?: string;
-  description?: string;
-  instructions?: string;
-  avatarShape?: string;
-  avatarColor?: string;
-  mode?: string;
-  isPrimary?: boolean;
-  ensSubname?: string;
-  hederaAccount?: string;
-  deskRole?: string;
-}) {
-  // Every bot needs a screen of its own on the one shared computer.
-  if (agentCount() >= env.maxBots) throw new UserError(`The team is full: the computer has room for ${env.maxBots} bots. Remove one to add another.`);
-  const id = newId('bot');
-  const shape = SHAPES.includes(b.avatarShape as AvatarShape) ? b.avatarShape : hashPick(id, SHAPES.slice(0, 13));
-  const color = COLORS.includes(b.avatarColor as AvatarColor) ? b.avatarColor : hashPick(id, COLORS.filter((c) => c !== 'black'));
-  db.prepare(
-    'INSERT INTO bots(id,user_id,name,label,description,instructions,avatar_shape,avatar_color,mode,is_primary,ens_subname,hedera_account,desk_role,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-  ).run(
-    id,
-    userId,
-    b.name.trim().slice(0, 60) || 'New Bot',
-    b.label ?? '',
-    b.description ?? '',
-    b.instructions ?? '',
-    shape,
-    color,
-    b.mode === 'teammate' ? 'teammate' : 'personal',
-    b.isPrimary ? 1 : 0,
-    normalizeSubname(b.ensSubname ?? ''),
-    (b.hederaAccount ?? '').trim(),
-    b.deskRole ?? '',
-    now(),
-    now(),
-  );
-  if (b.ensSubname || b.hederaAccount || b.deskRole) {
-    try {
-      patchBotIdentity(id, {
-        ensSubname: b.ensSubname,
-        hederaAccount: b.hederaAccount,
-        deskRole: (b.deskRole ?? '') as DeskRole,
-      }, false);
-    } catch (e: any) {
-      db.prepare('DELETE FROM bots WHERE id=?').run(id);
-      throw new UserError(e.message ?? 'Could not save ENS / Hedera identity');
-    }
-  }
-  // The first bot is the agent that already runs on the computer; the others get an engine of their own.
-  if (assignEngine(id) === 'managed') provisionEngine(id);
-  hub.emit(userId, { type: 'roster' });
-  return getBot(id)!;
 }
 
 /**
@@ -112,10 +45,14 @@ function maySignIn(email: string, owner: boolean): boolean {
 function findOrCreateUser(email: string, name?: string, opts: { owner?: boolean } = {}) {
   const existing = db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email) as any;
   if (!maySignIn(email, !!opts.owner)) throw new UserError('This account is not allowed to sign in here.');
-  if (existing) return { id: existing.id as string, isNew: false };
+  if (existing) {
+    ensureDeskAgentsForUser(existing.id as string);
+    return { id: existing.id as string, isNew: false };
+  }
   const id = newId('usr');
   db.prepare('INSERT INTO users(id,email,name,created_at) VALUES (?,?,?,?)').run(id, email, name ?? email.split('@')[0], now());
   createBot(id, { name: env.primaryBotName, label: env.primaryBotLabel, description: 'Your main point of contact. Checks in proactively and coordinates work with your other Bots.', avatarShape: 'blob', avatarColor: 'black', isPrimary: true });
+  ensureDeskAgentsForUser(id);
   return { id, isNew: true };
 }
 
