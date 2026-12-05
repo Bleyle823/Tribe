@@ -1,6 +1,7 @@
 import { db, now } from './db.js';
 import { hub } from './lib/hub.js';
-import type { Bot, LiveState, Row, RowBody, RowKind, Routine, Task } from './types.js';
+import type { Bot, DeskRole, LiveState, Row, RowBody, RowKind, Routine, Task } from './types.js';
+import { buildRecordFromBot, fullEnsName } from './desk/botFleet.js';
 import { Cron } from 'croner';
 
 // ---------- bots ----------
@@ -38,6 +39,13 @@ export function toBot(r: any): Bot {
     lastPreview: lastPreview ? lastPreview.slice(0, 140) : null,
     lastActivityAt: last?.created_at ?? r.updated_at,
     createdAt: r.created_at,
+    ensSubname: r.ens_subname ?? '',
+    ensName: fullEnsName(r.ens_subname ?? ''),
+    hederaAccount: r.hedera_account ?? '',
+    deskRole: (r.desk_role ?? '') as DeskRole,
+    hcs14: buildRecordFromBot(r)?.hcs14 ?? '',
+    evmAddress: r.evm_address ?? '',
+    evmChainId: r.evm_chain_id != null ? Number(r.evm_chain_id) : null,
   };
 }
 

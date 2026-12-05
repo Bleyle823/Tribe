@@ -50,7 +50,8 @@ export function Sidebar() {
   const bots = useStore((s) => s.bots);
   const live = useStore((s) => s.live);
   const storeSelectedBotId = useStore((s) => s.selectedBotId);
-  const inTasks = useConfigUI((s) => s.view === 'tasks');
+  const view = useConfigUI((s) => s.view);
+  const inTasks = view === 'tasks';
   const selectedBotId = inTasks ? null : storeSelectedBotId; // nothing highlighted while the Tasks view is open
   const user = useStore((s) => s.user);
   const collapsed = useStore((s) => s.sidebarCollapsed);
@@ -88,6 +89,9 @@ export function Sidebar() {
 
       <div className="sidebar__scroll">
         <TasksIsland />
+        <button type="button" className={`sidebar-island${view === 'desk' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView('desk')} title="Desk" aria-pressed={view === 'desk'}>
+          <span className="sidebar-island__label">Desk</span>
+        </button>
         {primary && (
           <div className="pinned">
             <button type="button" className={`pinned__tile${selectedBotId === primary.id ? ' is-selected' : ''}`} onClick={() => selectBot(primary.id)} title={displayName(primary)}>

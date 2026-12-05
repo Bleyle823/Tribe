@@ -1,0 +1,50 @@
+.desk {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 28px 32px 48px;
+  color: var(--color-ink);
+}
+.desk__bar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+.desk h1 { font-size: 22px; font-weight: 600; }
+.desk__bar p, .desk__card span, .desk__books span { display: block; color: var(--color-ink-secondary, #8b93a1); font-size: 13px; margin-top: 4px; }
+.desk__toggle, .desk__actions button, .desk__hire button {
+  border: 0.5px solid var(--color-border-tertiary);
+  background: var(--color-bg-elevated, #1c2230);
+  color: inherit;
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.desk__agents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.desk__card {
+  text-align: left;
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--color-bg-sidebar);
+  border: 0.5px solid var(--color-border-tertiary);
+}
+.desk__card.is-selected { outline: 1px solid #8ab4ff; }
+.desk__card code { display: block; margin-top: 6px; font-size: 11px; word-break: break-all; }
+.desk__actions, .desk__hire form { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.desk__hire input {
+  flex: 1;
+  min-width: 220px;
+  border-radius: 10px;
+  border: 0.5px solid var(--color-border-tertiary);
+  background: transparent;
+  color: inherit;
+  padding: 8px 10px;
+}
+.desk__hire dl { display: grid; gap: 6px; }
+.desk__hire div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; font-size: 13px; }
+.desk__team ul { list-style: none; display: grid; gap: 8px; padding: 0; margin: 0 0 16px; }
+.desk__team li { font-size: 13px; border-top: 0.5px solid var(--color-border-tertiary); padding: 8px 0; }
+.desk__team li span { display: block; color: var(--color-ink-secondary, #8b93a1); }
+.desk__team code { display: block; font-size: 11px; margin-top: 4px; word-break: break-all; }
+.desk__books ul { list-style: none; display: grid; gap: 10px; padding: 0; }
+.desk__books li { padding: 10px 0; border-top: 0.5px solid var(--color-border-tertiary); }
+.desk__error { color: #e07a5f; }
+.office3d { height: 460px; border-radius: 16px; overflow: hidden; background: #141820; }
+.office3d--retro { height: min(72vh, 680px); position: relative; }
+.office3d--retro > div { width: 100%; height: 100%; }
+.office3d canvas { width: 100%; height: 100%; display: block; }

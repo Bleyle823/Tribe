@@ -10,6 +10,8 @@ export type AvatarColor =
 
 export interface User { id: string; email: string; name: string; avatarUrl: string | null }
 
+export type DeskRole = 'researcher' | 'scout' | 'cfo' | '';
+
 export interface Bot {
   id: string;
   name: string;
@@ -36,6 +38,13 @@ export interface Bot {
   lastPreview: string | null;
   lastActivityAt: number;
   createdAt: number;
+  ensSubname: string;
+  ensName: string;
+  hederaAccount: string;
+  deskRole: DeskRole;
+  hcs14: string;
+  evmAddress: string;
+  evmChainId: number | null;
 }
 
 /** A transcript row. `seq` orders rows; `updatedSeq` is a per-bot revision counter (rows are rewritten while streaming). */

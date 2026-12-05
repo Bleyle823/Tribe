@@ -17,7 +17,8 @@ import { runRoutine, scheduleRoutine, unscheduleRoutine } from './routines.js';
 import { deleteEventTrigger } from './triggers.js';
 import { dispatchRoomMessage } from './agent/rooms.js';
 import { voiceApi } from './voice.js';
-import type { AvatarColor, AvatarShape, Toolkit } from './types.js';
+import type { AvatarColor, AvatarShape, DeskRole, Toolkit } from './types.js';
+import { normalizeSubname, patchBotIdentity } from './desk/botFleet.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -40,15 +41,55 @@ class UserError extends Error {}
 
 const agentCount = () => (db.prepare("SELECT COUNT(*) n FROM bots WHERE COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0").get() as any).n as number;
 
-function createBot(userId: string, b: { name: string; label?: string; description?: string; instructions?: string; avatarShape?: string; avatarColor?: string; mode?: string; isPrimary?: boolean }) {
+function createBot(userId: string, b: {
+  name: string;
+  label?: string;
+  description?: string;
+  instructions?: string;
+  avatarShape?: string;
+  avatarColor?: string;
+  mode?: string;
+  isPrimary?: boolean;
+  ensSubname?: string;
+  hederaAccount?: string;
+  deskRole?: string;
+}) {
   // Every bot needs a screen of its own on the one shared computer.
   if (agentCount() >= env.maxBots) throw new UserError(`The team is full: the computer has room for ${env.maxBots} bots. Remove one to add another.`);
   const id = newId('bot');
   const shape = SHAPES.includes(b.avatarShape as AvatarShape) ? b.avatarShape : hashPick(id, SHAPES.slice(0, 13));
   const color = COLORS.includes(b.avatarColor as AvatarColor) ? b.avatarColor : hashPick(id, COLORS.filter((c) => c !== 'black'));
   db.prepare(
-    'INSERT INTO bots(id,user_id,name,label,description,instructions,avatar_shape,avatar_color,mode,is_primary,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-  ).run(id, userId, b.name.trim().slice(0, 60) || 'New Bot', b.label ?? '', b.description ?? '', b.instructions ?? '', shape, color, b.mode === 'teammate' ? 'teammate' : 'personal', b.isPrimary ? 1 : 0, now(), now());
+    'INSERT INTO bots(id,user_id,name,label,description,instructions,avatar_shape,avatar_color,mode,is_primary,ens_subname,hedera_account,desk_role,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+  ).run(
+    id,
+    userId,
+    b.name.trim().slice(0, 60) || 'New Bot',
+    b.label ?? '',
+    b.description ?? '',
+    b.instructions ?? '',
+    shape,
+    color,
+    b.mode === 'teammate' ? 'teammate' : 'personal',
+    b.isPrimary ? 1 : 0,
+    normalizeSubname(b.ensSubname ?? ''),
+    (b.hederaAccount ?? '').trim(),
+    b.deskRole ?? '',
+    now(),
+    now(),
+  );
+  if (b.ensSubname || b.hederaAccount || b.deskRole) {
+    try {
+      patchBotIdentity(id, {
+        ensSubname: b.ensSubname,
+        hederaAccount: b.hederaAccount,
+        deskRole: (b.deskRole ?? '') as DeskRole,
+      }, false);
+    } catch (e: any) {
+      db.prepare('DELETE FROM bots WHERE id=?').run(id);
+      throw new UserError(e.message ?? 'Could not save ENS / Hedera identity');
+    }
+  }
   // The first bot is the agent that already runs on the computer; the others get an engine of their own.
   if (assignEngine(id) === 'managed') provisionEngine(id);
   hub.emit(userId, { type: 'roster' });
@@ -280,6 +321,24 @@ api.patch('/bots/:id', async (c) => {
   const cols: Record<string, string> = { name: 'name', label: 'label', description: 'description', instructions: 'instructions', avatarShape: 'avatar_shape', avatarColor: 'avatar_color', mode: 'mode', effort: 'effort', pinned: 'pinned', voice: 'voice', voiceSpeed: 'voice_speed', voiceLanguage: 'voice_language' };
   for (const [k, col] of Object.entries(cols)) {
     if (p[k] !== undefined) db.prepare(`UPDATE bots SET ${col}=?, updated_at=? WHERE id=?`).run(typeof p[k] === 'boolean' ? (p[k] ? 1 : 0) : p[k], now(), b.id);
+  }
+  if (p.ensSubname !== undefined || p.hederaAccount !== undefined || p.deskRole !== undefined) {
+    try {
+      patchBotIdentity(b.id, {
+        ensSubname: p.ensSubname,
+        hederaAccount: p.hederaAccount,
+        deskRole: p.deskRole as DeskRole | undefined,
+      }, false);
+    } catch (e: any) {
+      return c.json({ error: e.message ?? 'identity update failed' }, 400);
+    }
+  }
+  if (p.evmAddress !== undefined) {
+    db.prepare('UPDATE bots SET evm_address=?, updated_at=? WHERE id=?').run(String(p.evmAddress ?? '').trim(), now(), b.id);
+  }
+  if (p.evmChainId !== undefined) {
+    const n = p.evmChainId === null || p.evmChainId === '' ? null : Number(p.evmChainId);
+    db.prepare('UPDATE bots SET evm_chain_id=?, updated_at=? WHERE id=?').run(n, now(), b.id);
   }
   if (b.kind !== 'room') {
     if (['name', 'label', 'description'].some((k) => p[k] !== undefined)) syncPersona(b.id);

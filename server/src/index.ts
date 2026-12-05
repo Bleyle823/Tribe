@@ -23,6 +23,8 @@ import { initEngines } from './engine.js';
 import { sameOriginWrites } from './lib/auth.js';
 import { probeComposio } from './composio.js';
 import { resolveBoxData } from './paths.js';
+import { deskApi, x402Api } from './desk/routes.js';
+import './treasury/store.js';
 
 if (!desSelfTest()) throw new Error('DES self-test failed');
 initSubagents();
@@ -49,6 +51,8 @@ app.get('/api/health', (c) => c.json({ ok: true, engine: 'hermes' }));
 app.route('/mcp', mcpApi);
 app.route('/api/checkins', checkinsApi);
 app.route('/api/rooms', roomsApi);
+app.route('/api/desk', deskApi);
+app.route('/api/x402', x402Api);
 app.route('/api', api);
 app.route('/api', configApi);
 

@@ -161,5 +161,14 @@ addColumn('approvals', 'tools', 'TEXT');
 // 1 = the session was made with the owner key (POST /api/auth/owner or its sign-in link). Such a
 // session is not held to ALLOWED_EMAILS; sessions from before this column count as ordinary ones.
 addColumn('auth_sessions', 'owner', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('bots', 'ens_subname', "TEXT NOT NULL DEFAULT ''");
+addColumn('bots', 'hedera_account', "TEXT NOT NULL DEFAULT ''");
+addColumn('bots', 'desk_role', "TEXT NOT NULL DEFAULT ''");
+addColumn('bots', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('bots', 'parent_bot_id', 'TEXT');
+addColumn('bots', 'kind', "TEXT NOT NULL DEFAULT 'agent'");
+addColumn('bots', 'members', 'TEXT');
+addColumn('bots', 'evm_address', "TEXT NOT NULL DEFAULT ''");
+addColumn('bots', 'evm_chain_id', 'INTEGER');
 
 export const now = () => Date.now();
