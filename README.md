@@ -1,63 +1,278 @@
 # Tribe
 
-Tribe is a web app for a team of Hermes agents: chat with each bot, watch its work on a shared Orgo computer, connect apps through Composio, and use xAI for voice and research on X. This codebase began as a rebrand of the Bot HQ open-source project (MIT).
+**A team of AI agents on one shared computer — with a Web3 desk that can research, disagree, and stake on Hedera.**
 
-The Desk is the Hedera and ENS piece. Three named assistants share one parent name. The researcher pays for a headline. The scout reads Polymarket's public leaderboard. The CFO stakes on a Hedera prediction market only when those two agree, holds when they do not, and waits for a signature when the stake is over the cap. Another agent hires the researcher by resolving the ENS name and paying the account that name returned.
+Chat with each bot, watch it work on its own screen, connect Gmail and Slack through Composio, talk over xAI voice, and open **Desk** when you want ENS-named agents, prediction-market signals, treasury swaps, and a 3D office view.
 
-## What the agents do on their own
+---
 
-The researcher buys the headline over x402 once, then names YES or NO from the owner's rule. A later decision in the same process reuses that headline. Calling `buy()` again for the same payee, amount, and URL is refused. The scout counts open size among the week's top PnL traders on the pinned Polymarket condition. The CFO compares the two sides and the live HBAR price. Agreement inside the cap submits a stake. Disagreement, or a thin book, writes the reason to Hedera Consensus Service and does not trade. The model does not sign and does not choose the amount.
+## Contents
 
-## Where Hedera is used
+- [What Tribe does](#what-tribe-does)
+- [See it in action](#see-it-in-action)
+- [The Web3 Desk](#the-web3-desk)
+- [Treasury & plugins](#treasury--plugins)
+- [How agents work together](#how-agents-work-together)
+- [Trust & guardrails](#trust--guardrails)
+- [Architecture](#architecture)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Hackathons](#hackathons)
+- [Docs & scripts](#docs--scripts)
+- [FAQ](#faq)
+- [License & notices](#license--notices)
 
-Payments use Hedera's x402 exact scheme. The testnet facilitator is `https://testnet.facilitator.launa.dev` and the fee payer is `0.0.9839454`. The first live run creates an HTS token and an HCS topic when `HEDERA_TOKEN_ID` and `HEDERA_HCS_TOPIC` are empty, and stores those ids in the desk database. A stake inside the cap is a call to `stake` on the Predera market. A stake over the cap is a scheduled call that `HEDERA_OWNER_ACCOUNT` must sign. The decision record is an HCS message. Each agent's HCS-14 id is `hcs14:1:` plus the sha256 of its ENS name and `hedera:testnet:<account>`. Without an owner account or a market address, the over-cap path stays unsubmitted.
+**Requirements:** Node.js **22+**
 
-## Where ENS is used
+---
 
-`researcher`, `scout`, and `cfo` are subnames of `ENS_PARENT`. Each record carries the Hedera account, the HCS-14 id, the x402, A2A, and MCP URLs, the token and chain it is paid in, and the accounts it may operate with the owner's signed consent. An agent may change only `description` and `endpoint`. With `ENS_LIVE=1` and `SEPOLIA_PRIVATE_KEY`, `POST /api/desk/publish` writes those text records on Sepolia. Until then, `GET /api/desk/resolve` serves the same records from the desk and says `source: "fleet"`. The hire page shows whatever resolve just returned. No address is written into the client.
+## What Tribe does
 
-## What is off-chain
+| You get | How |
+|--------|-----|
+| **Multiple bots, one machine** | Each bot gets a Hermes agent loop, memory, and (except the primary) its own **Orgo screen** and Chrome profile. |
+| **Real computer work** | Bots browse, draft files, and run tools you can **watch live** (noVNC) or approve in chat. |
+| **Connected apps** | Composio: search tools, run actions, **approve** before sensitive reads/writes. |
+| **Voice** | xAI realtime: hand off to the text agent for real work. |
+| **Web3 Desk** | Researcher / Scout / CFO pipeline: x402 headline, Polymarket scout book, Predera stake, **HCS audit trail**, ENS resolve-and-hire. |
+| **DeFi tools** | Hedera + EVM treasury swaps; optional **Uniswap Trading API** and **Polymarket** plugin tools over MCP. |
 
-Chat, voice, the Polymarket read (`https://data-api.polymarket.com/v2/leaderboard` and `/v2/positions`), and the HBAR/USD quote. Polymarket is a signal. Tribe does not send an order there. A dry run (no `HEDERA_PRIVATE_KEY`, or `TRIBE_DESK_DRY=1`) still walks the decision and records receipts, and it does not claim a Hashscan transaction.
+Inspired by the clarity of [n8n Nod](https://github.com/n8n-io/nod) (“agents on your machine, ask before they act”), Tribe extends that idea to a **multi-agent team** and an **on-chain desk** with explicit caps and identity — not a single personal agent.
 
-## Security
+---
 
-Agent keys, when set, live in the server environment. The owner's Sepolia key is used only to publish records. A leaked Hedera key can spend up to the on-chain cap and the x402 cap (`X402_CAP_AMOUNT`). Launa, the Sepolia RPC, the ENS resolver, `data-api.polymarket.com`, and the price host are trusted. A reverted or scheduled call can still cost fees once a real key is in use. The 3D office is a view of the same three agents. The line under each role is the full ENS name.
+## See it in action
 
-The 3D desk office is Claw3D's retro office (MIT), imported under `web/src/features/retro-office/` and wired in `web/src/desk/Office3D.tsx`. See `web/src/features/retro-office/THIRD_PARTY_NOTICE.md`.
+**Morning desk run.** Three desk agents share one parent ENS name. The researcher pays once for a headline over x402. The scout reads where top Polymarket traders lean on your pinned market. The CFO stakes only when both agree and the amount is under cap — otherwise it holds and logs the reason to Hedera Consensus Service.
 
-Each bot, including Doug, can have an ENS subname, a Hedera account, and an optional desk role in **Bot settings** or when you **Create New Bot**. The desk and 3D office use those bots instead of a separate cast. Assign researcher, scout, and CFO to three bots to run the prediction-market pipeline; any other bot can still be hired by its ENS name.
+**Hire by name.** Resolve `researcher.yourparent.eth`, pay the Hedera account the record returns, and the desk records the receipt — no address baked into the client.
 
-Open Desk from the sidebar after sign-in. Voice and chat are unchanged.
+**News trader brief.** Ask the researcher bot to run `run_news_trader_brief`: live X research, scout book, and Polymarket prices — then `desk_run_decision` for an on-chain action (or a dry-run ledger entry).
 
-## Treasury (voice + chat DeFi)
+**3D office.** Open Desk → **3D office** to see the Claw3D retro floor with Tribe role avatars, nameplates, and desk poses tied to live agent state.
 
-The CFO bot (desk role `cfo`) can call **`swap_on_hedera`** and **`swap_on_evm`** with an explicit `amountIn` string; caps and token/router allowlists live in the server environment (`TREASURY_*`, `EVM_*`, `HEDERA_SWAP_ROUTER`). Any bot can **`get_defi_positions`** and **`get_prediction_context`**. Polymarket stays read-only in v1; scout and desk stakes behave as before. Without keys, or with `TRIBE_DESK_DRY` / `TRIBE_TREASURY_DRY`, swaps are quoted and written to `treasury_ledger` only. Voice mode hands swaps to the text agent via `hand_off` and must repeat the user's exact amounts. Set **`POLYMARKET_WALLET`** for your exposure summary and optional **`evm_address`** on the CFO bot in settings.
+---
 
-**Requirements:** Node.js 22 or newer.
+## The Web3 Desk
+
+### Agents
+
+| Role | Job | On-chain / paid |
+|------|-----|------------------|
+| **Researcher** | Buys headline (x402 once per payee/amount/URL); outputs YES/NO from your rule | x402 to Launa testnet facilitator |
+| **Scout** | Majority open size among top weekly PnL traders on `POLYMARKET_CONDITION_ID` | Read-only Polymarket API |
+| **CFO** | Compares sides + HBAR/USD oracle; stakes, schedules over-cap, or holds | HTS / Predera `stake`, HCS message |
+
+Desk logic (no model-chosen stake size): [`server/src/desk/decide.ts`](server/src/desk/decide.ts).
+
+### Hedera
+
+- **x402** exact scheme; testnet facilitator `https://testnet.facilitator.launa.dev`
+- **HTS / HCS** created on first live run when ids are empty; stored in desk DB
+- **HCS-14 agent id:** `hcs14:1:` + sha256(ENS name) + `hedera:testnet:<account>`
+- **Dry run:** no `HEDERA_PRIVATE_KEY` and/or `TRIBE_DESK_DRY=1` — full decision path without claiming Hashscan txs
+
+Details: [Configuration](#configuration) and [SECURITY.md](SECURITY.md).
+
+### ENS
+
+- Subnames (`researcher`, `scout`, `cfo`, or per-bot subnames) under `ENS_PARENT`
+- Text records: Hedera account, HCS-14, x402/A2A/MCP URLs, payment token, consent accounts
+- **Fleet mode:** `GET /api/desk/resolve` (source `fleet`) until `ENS_LIVE=1` publishes on Sepolia via `POST /api/desk/publish`
+- UI uses the official **ENS mark** on ENS surfaces ([`web/public/ens-mark-blue.svg`](web/public/ens-mark-blue.svg))
+
+Each bot can get an ENS subname, Hedera account, and desk role in **Bot settings** or **Create New Bot**. Assign three bots to researcher/scout/cFO roles to run the pipeline; Doug (or any bot) can still be hired by ENS name.
+
+### 3D office
+
+Claw3D retro office (MIT): [`web/src/features/retro-office/`](web/src/features/retro-office/), wired in [`web/src/desk/Office3D.tsx`](web/src/desk/Office3D.tsx). See [`web/src/features/retro-office/THIRD_PARTY_NOTICE.md`](web/src/features/retro-office/THIRD_PARTY_NOTICE.md).
+
+---
+
+## Treasury & plugins
+
+### Treasury (CFO bot)
+
+| Tool | Who | What |
+|------|-----|------|
+| `get_defi_positions` | Any bot | Balances, Polymarket exposure, scout book, desk/treasury ledger |
+| `get_prediction_context` | Any bot | Pinned condition, scout book, last decision |
+| `swap_on_hedera` | CFO only | SaucerSwap-style router on Hedera testnet |
+| `swap_on_evm` | CFO only | 1inch or estimate on configured L2 |
+| `swap_via_uniswap` | CFO only | Uniswap Trading API (plugin) |
+| `uniswap_quote_swap` | Any (with API key) | Quote only |
+
+Caps and allowlists: `TREASURY_*`, `EVM_*`, `HEDERA_SWAP_ROUTER`. Dry: `TRIBE_TREASURY_DRY=1`.
+
+Implementation: [`server/src/treasury/`](server/src/treasury/), tools in [`server/src/agent/tools.ts`](server/src/agent/tools.ts).
+
+### Plugin system
+
+Plugins register extra MCP tools at startup:
+
+| Plugin | Tools | Enable |
+|--------|-------|--------|
+| **polymarket** | `polymarket_list_markets`, `polymarket_market_info`, `polymarket_market_prices`, `polymarket_market_history` | Default on (`TRIBE_PLUGIN_POLYMARKET=0` to disable) |
+| **uniswap** | `uniswap_quote_swap`, `swap_via_uniswap` | `UNISWAP_API_KEY` or `TRIBE_PLUGIN_UNISWAP=1` |
+
+Registry: [`server/src/plugins/registry.ts`](server/src/plugins/registry.ts) · List: `GET /api/desk/plugins` · Uniswap feedback: [`FEEDBACK.md`](FEEDBACK.md)
+
+---
+
+## How agents work together
+
+- **`send_to_bot`** — delegate to another bot on your team.
+- **Group rooms** — @mention up to three bots in a shared chat.
+- **Desk committee** — fixed roles with deterministic `decide()` (not LLM-chosen stake size).
+- **Approvals** — Composio app actions and Tribe MCP tools wait on your **Allow / Always allow / Don't allow** card (see [Architecture](docs/ARCHITECTURE.md#approvals)).
+
+Off-chain today: chat UI, voice, Polymarket **reads**, HBAR/USD quote. Polymarket plugin is market data in v1; desk stakes go through Hedera Predera, not Polymarket CLOB (unless you extend with keys).
+
+---
+
+## Trust & guardrails
+
+- **Runs on your Orgo computer** (or local with `TRIBE_LOCAL=1`). Keys live in server `.env`, not the browser.
+- **Spend caps** — stake cap, x402 cap, treasury swap caps, ref uniqueness (no double pay).
+- **CFO-only execution** for swaps and desk stakes.
+- **Dry run** — walk the full decision and treasury ledger without broadcasting txs.
+- **Sign-in** — use `ALLOWED_EMAILS` + strong `SESSION_SECRET` on any public URL ([SECURITY.md](SECURITY.md)).
+
+We do not publish Nod-style benchmark percentages; Tribe’s safety story is **policy in code** (caps, roles, HCS logs, approvals). Measure your own runs on testnet before mainnet.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+  user(["You · browser"])
+  web["Tribe web · React"]
+  api["Tribe server · Hono"]
+  user --> web --> api
+  api --> hermes["Hermes gateway · per bot"]
+  api --> mcp["MCP /api/mcp/:botId"]
+  mcp --> tools["Tools + Composio + plugins"]
+  api --> desk["Desk · decide · ENS · x402"]
+  desk --> hedera["Hedera testnet · HCS · HTS · Predera"]
+  api --> orgo["Orgo computer · screens · VNC"]
+  hermes --> mcp
+  hermes --> orgo
+  tools --> poly["Polymarket API"]
+  tools --> uni["Uniswap Trading API"]
+  tools --> evm["EVM L2 treasury"]
+```
+
+Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+| Layer | Path |
+|-------|------|
+| Web UI | [`web/src`](web/src) |
+| API & desk | [`server/src`](server/src) |
+| Agent tools | [`server/src/agent/tools.ts`](server/src/agent/tools.ts) |
+| Plugins | [`server/src/plugins/`](server/src/plugins/) |
+
+---
 
 ## Quick start
 
 ```bash
-cp .env.example .env   # fill in secrets; see comments in the file
+cp .env.example .env   # fill secrets; see comments
 npm install
 npm run dev
 ```
 
-The web app is served at `http://localhost:5173` (see `APP_URL` in `.env`). The API listens on `PORT` (default `8787`).
+| Service | URL |
+|---------|-----|
+| Web | `http://localhost:5173` (`APP_URL`) |
+| API | `http://localhost:8787` (`PORT`) |
 
-## Docs
+Sign in → sidebar → **Desk** (⌘⇧D) for Web3. Primary bot uses existing Hermes on the machine; extra bots spawn managed gateways (`ENGINES_DIR`).
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Security](SECURITY.md)
+Production on Orgo: `scripts/pack.sh`, `scripts/install-on-computer.sh` under `/opt/tribe`.
 
-Production installs on an Orgo computer use `scripts/pack.sh` and `scripts/install-on-computer.sh` on that machine. New installs use paths under `/opt/tribe`; older Bot HQ paths (`/opt/hq`, `/root/bothq`) are not used unless data is already there.
+---
 
-## Scripts
+## Configuration
+
+Copy [`.env.example`](.env.example). High-signal groups:
+
+### Core app
+
+`SESSION_SECRET`, `APP_URL`, `SERVER_URL`, `OWNER_EMAIL`, `ALLOWED_EMAILS`, `HERMES_URL`, `ORGO_*`, `COMPOSIO_API_KEY`, `XAI_API_KEY`
+
+### Hedera and ENS
+
+| Variable | Purpose |
+|----------|---------|
+| `HEDERA_PRIVATE_KEY` | Operator; unset ⇒ desk dry run |
+| `HEDERA_OWNER_ACCOUNT` | Signs over-cap scheduled stakes |
+| `HEDERA_MARKET_ADDRESS` | Predera market |
+| `POLYMARKET_CONDITION_ID` | Scout pinned market |
+| `ENS_PARENT` | e.g. `tribe.eth` |
+| `ENS_LIVE` / `SEPOLIA_PRIVATE_KEY` | Publish text records |
+
+### Treasury & plugins
+
+`TRIBE_TREASURY_DRY`, `HEDERA_SWAP_ROUTER`, `EVM_RPC_URL`, `EVM_ROUTER_ALLOWLIST`, `UNISWAP_API_KEY`, `POLYMARKET_WALLET`, `TRIBE_PLUGIN_*`
+
+---
+
+## Hackathons
+
+| Track | Evidence in repo |
+|-------|------------------|
+| **Build with Uniswap** | [`server/src/plugins/providers/uniswap-trading.ts`](server/src/plugins/providers/uniswap-trading.ts), [`FEEDBACK.md`](FEEDBACK.md) |
+| **Smartest DeFi Agent (Hedera)** | [`server/src/desk/decide.ts`](server/src/desk/decide.ts), [`server/src/desk/hedera.ts`](server/src/desk/hedera.ts), `run_news_trader_brief` |
+
+Plan: [`docs/HACKATHON_PLAN.md`](docs/HACKATHON_PLAN.md) · Pitch: [`docs/PITCH_DECK.md`](docs/PITCH_DECK.md)
+
+---
+
+## Docs & scripts
+
+| Doc | Topic |
+|-----|--------|
+| [Architecture](docs/ARCHITECTURE.md) | Server, Hermes, MCP, screens |
+| [Security](SECURITY.md) | Threat model, deploy |
+| [Hackathon plan](docs/HACKATHON_PLAN.md) | Tracks & demo script |
+| [Pitch deck](docs/PITCH_DECK.md) | Slides & narrative |
+| [Uniswap skills pointer](docs/plugins/uniswap-ai.md) | uniswap-ai repo |
+| [xAI & Composio](docs/xai-and-composio.md) | Voice & apps |
+| [Orgo builder](docs/orgo-builder-guide.md) | Computer setup |
 
 | Command | Purpose |
 |---------|---------|
-| `npm run dev` | Dev server + Vite frontend |
+| `npm run dev` | API + Vite |
 | `npm run build` | Production build |
-| `npm run typecheck` | TypeScript check |
-| `npm run verify:composio` | Smoke-check Composio credentials |
+| `npm run typecheck` | TypeScript |
+| `npm run verify:composio` | Composio smoke test |
+
+---
+
+## FAQ
+
+**Do I need Hedera to use Tribe?**  
+No. Chat, voice, computer, and Composio work without desk keys. Desk defaults to **dry run** without `HEDERA_PRIVATE_KEY`.
+
+**Does Tribe place Polymarket orders?**  
+Not in the default desk path. Scout and plugins **read** markets; execution for the hackathon story is **Hedera Predera stake** (+ optional EVM/Uniswap treasury swaps by the CFO bot).
+
+**How is this different from Nod?**  
+[Nod](https://github.com/n8n-io/nod) is a polished **single** open-source personal agent with Pi runtime, Vault, and strong trust UX. Tribe is a **team** of Hermes agents on shared infrastructure plus an optional **Web3 desk** (ENS, x402, multi-agent committee, plugins). Different scope; similar emphasis on **your machine**, **approvals**, and **visible actions**.
+
+**Where do models run?**  
+Hermes gateways (subscription or API keys per bot). xAI is used for `x_search` and voice.
+
+**Is this production-ready for mainnet?**  
+Treat as **research / hackathon / self-hosted**. Review keys, caps, and [SECURITY.md](SECURITY.md) before real funds.
+
+---
+
+## License & notices
+
+- Tribe app code: **MIT** ([LICENSE](LICENSE))
+- Claw3D retro office: **MIT** — [THIRD_PARTY_NOTICE](web/src/features/retro-office/THIRD_PARTY_NOTICE.md)
+- ENS logo: used in UI per ENS brand assets supplied by the project maintainer
+
+**Report security issues:** GitHub Security advisories (private) — see [SECURITY.md](SECURITY.md).
