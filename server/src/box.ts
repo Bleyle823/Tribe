@@ -41,16 +41,17 @@ const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 export const box = {
   local: env.localBox,
 
-  /** Run a bash command on the box. `screenId` picks which screen's DISPLAY it sees. */
-  async bash(command: string, timeoutSec = 60, screenId?: string | null): Promise<BashResult> {
+  /** Run a bash command on the box. `screenId` picks which screen's DISPLAY it sees. `computerId` picks which Orgo computer (defaults to ORGO_COMPUTER_ID). */
+  async bash(command: string, timeoutSec = 60, screenId?: string | null, computerId?: string | null): Promise<BashResult> {
     if (env.localBox) return localBash(command, timeoutSec, screenId);
-    if (!env.orgoComputerId) throw new Error('ORGO_COMPUTER_ID is not set');
+    const cid = (computerId ?? env.orgoComputerId).trim();
+    if (!cid) throw new Error('ORGO_COMPUTER_ID is not set');
     const cmd = `export DISPLAY=${displayFor(screenId)}; ${command}`;
-    const r = await orgo.bash(env.orgoComputerId, screenId ?? undefined, cmd, timeoutSec);
+    const r = await orgo.bash(cid, screenId ?? undefined, cmd, timeoutSec);
     return { output: r.output ?? '', exit_code: r.exit_code ?? (r.success ? 0 : 1) };
   },
 
-  async writeFile(file: string, content: string | Buffer, mode = '0644'): Promise<void> {
+  async writeFile(file: string, content: string | Buffer, mode = '0644', computerId?: string | null): Promise<void> {
     const buf = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
     if (env.localBox) {
       await fs.mkdir(path.dirname(file), { recursive: true });
@@ -61,19 +62,19 @@ export const box = {
     // Orgo drops very long commands, so the file goes over in base64 pieces.
     const b64 = buf.toString('base64');
     const tmp = `${file}.b64`;
-    const first = await box.bash(`mkdir -p ${q(path.dirname(file))} && : > ${q(tmp)} && echo ok`, 30);
+    const first = await box.bash(`mkdir -p ${q(path.dirname(file))} && : > ${q(tmp)} && echo ok`, 30, null, computerId);
     if (!first.output.includes('ok')) throw new Error(`could not write ${file}: ${first.output.slice(0, 200)}`);
-    for (let i = 0; i < b64.length; i += 60000) await box.bash(`printf '%s' '${b64.slice(i, i + 60000)}' >> ${q(tmp)}`, 30);
-    const done = await box.bash(`base64 -d ${q(tmp)} > ${q(file)} && rm -f ${q(tmp)} && chmod ${mode} ${q(file)} && echo ok`, 30);
+    for (let i = 0; i < b64.length; i += 60000) await box.bash(`printf '%s' '${b64.slice(i, i + 60000)}' >> ${q(tmp)}`, 30, null, computerId);
+    const done = await box.bash(`base64 -d ${q(tmp)} > ${q(file)} && rm -f ${q(tmp)} && chmod ${mode} ${q(file)} && echo ok`, 30, null, computerId);
     if (!done.output.includes('ok')) throw new Error(`could not write ${file}: ${done.output.slice(0, 200)}`);
   },
 
   /** Read a file from the box, or null if it isn't there. Meant for small files (under ~4 MB). */
-  async readFile(file: string): Promise<Buffer | null> {
+  async readFile(file: string, computerId?: string | null): Promise<Buffer | null> {
     if (env.localBox) {
       try { return await fs.readFile(file); } catch { return null; }
     }
-    const r = await box.bash(`[ -f ${q(file)} ] && base64 -w0 ${q(file)} || echo __missing__`, 60);
+    const r = await box.bash(`[ -f ${q(file)} ] && base64 -w0 ${q(file)} || echo __missing__`, 60, null, computerId);
     const out = r.output.trim();
     if (!out || out.endsWith('__missing__')) return null;
     return Buffer.from(out, 'base64');

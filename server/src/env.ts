@@ -97,9 +97,13 @@ export const env = {
   primaryBotName: process.env.PRIMARY_BOT_NAME ?? 'Doug',
   primaryBotLabel: process.env.PRIMARY_BOT_LABEL ?? 'Chief of Staff',
 
-  // ---- the one shared computer ----
-  /** The Orgo computer every bot works on (one screen each). Empty = legacy one-box-per-user mode is not supported. */
+  // ---- computers (Orgo) ----
+  /** Primary Orgo computer (chief-of-staff screen + shared fallback when per-role ids are unset). */
   orgoComputerId: process.env.ORGO_COMPUTER_ID ?? '',
+  /** Optional dedicated Orgo computer per desk agent; unset roles share ORGO_COMPUTER_ID (one screen each). */
+  orgoComputerResearcher: (process.env.ORGO_COMPUTER_RESEARCHER ?? '').trim(),
+  orgoComputerScout: (process.env.ORGO_COMPUTER_SCOUT ?? '').trim(),
+  orgoComputerCfo: (process.env.ORGO_COMPUTER_CFO ?? '').trim(),
   /** This server runs on that computer, so shell commands run locally instead of through Orgo's API. */
   localBox: process.env.TRIBE_LOCAL === '1' || process.env.HQ_LOCAL === '1',
   /**
@@ -123,6 +127,16 @@ export const env = {
    */
   ownerEmail: (process.env.OWNER_EMAIL ?? '').trim().toLowerCase(),
 };
+
+/** Orgo computer id for a desk role, or empty to use the shared ORGO_COMPUTER_ID. */
+export function orgoComputerForDeskRole(role: string): string {
+  const m: Record<string, string> = {
+    researcher: env.orgoComputerResearcher,
+    scout: env.orgoComputerScout,
+    cfo: env.orgoComputerCfo,
+  };
+  return m[role] ?? '';
+}
 
 if (process.env.DEV_LOGIN === '1' && !env.devLogin) {
   console.warn('[env] DEV_LOGIN=1 is ignored because APP_URL is not a local address. Use scripts/sign-in-link.sh instead.');

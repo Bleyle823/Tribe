@@ -1,5 +1,5 @@
 import { db, now } from './db.js';
-import { env } from './env.js';
+import { env, orgoComputerForDeskRole } from './env.js';
 import { hub } from './lib/hub.js';
 import { orgo, OrgoError, type OrgoScreen } from './orgo.js';
 import { cdpPortFor, dressScreen, resetScreen, undressScreen, type DeskBot } from './desk.js';
@@ -8,10 +8,10 @@ import { libraryRoot, profilesRoot } from './paths.js';
 import type { ComputerState } from './types.js';
 
 /**
- * One Orgo computer for the whole team (ORGO_COMPUTER_ID), one screen per bot. The primary bot's
- * engine already lives on that computer's own desktop, so it keeps the default screen; every other
- * bot gets a screen of its own, dressed in its colour (see desk.ts). The computer is never created,
- * suspended or deleted from here: it is somebody's working machine.
+ * Orgo computers for the team. By default everyone shares ORGO_COMPUTER_ID (one screen per bot).
+ * Set ORGO_COMPUTER_RESEARCHER / _SCOUT / _CFO for a dedicated machine per desk agent (default screen
+ * on that host). The primary bot keeps the main computer's default screen when it uses the primary
+ * engine. Computers are never created or deleted from here: they are somebody's working machines.
  */
 
 /** Orgo allows this many screens on one Linux computer, the default one included. */
@@ -19,9 +19,36 @@ export const MAX_SCREENS = 4;
 
 export interface BotScreen { computerId: string; screenId: string; width?: number; height?: number }
 
-function computerId(): string {
-  if (!env.orgoComputerId) throw new Error('ORGO_COMPUTER_ID is not set, so there is no computer for the bots to use.');
-  return env.orgoComputerId;
+function requireOrgoId(id: string | undefined | null): string {
+  const v = (id ?? '').trim();
+  if (!v) throw new Error('ORGO_COMPUTER_ID is not set, so there is no computer for the bots to use.');
+  return v;
+}
+
+function botDeskRole(botId: string): string {
+  return ((db.prepare('SELECT desk_role FROM bots WHERE id=?').get(botId) as any)?.desk_role ?? '') as string;
+}
+
+const isPrimaryEngine = (botId: string) => (db.prepare('SELECT engine FROM bots WHERE id=?').get(botId) as any)?.engine === 'primary';
+
+/** Orgo host this bot's screen and shell commands should use. */
+export function orgoIdForBot(botId: string): string {
+  if (isPrimaryEngine(botId)) return requireOrgoId(env.orgoComputerId);
+  const role = botDeskRole(botId);
+  const dedicated = role && orgoComputerForDeskRole(role);
+  if (dedicated) return dedicated;
+  return requireOrgoId(env.orgoComputerId);
+}
+
+function dedicatedComputer(botId: string): boolean {
+  const role = botDeskRole(botId);
+  return !!(role && orgoComputerForDeskRole(role));
+}
+
+function takenScreenIds(orgoId: string): Set<string> {
+  const rows = db.prepare('SELECT screen_id, orgo_id FROM screens').all() as { screen_id: string; orgo_id: string | null }[];
+  const fallback = env.orgoComputerId;
+  return new Set(rows.filter((r) => (r.orgo_id?.trim() || fallback) === orgoId).map((r) => r.screen_id));
 }
 
 function rowFor(userId: string) {
@@ -70,55 +97,56 @@ async function waitRunning(id: string, timeoutMs = 240_000) {
   throw new Error('Timed out waiting for the computer to start');
 }
 
-let checkedAt = 0;
-let inflight: Promise<string> | null = null;
+const checkedAt = new Map<string, number>();
+const inflight = new Map<string, Promise<string>>();
 
-/** Make sure the shared computer is awake. Returns its Orgo id. */
-export function ensureComputer(userId: string): Promise<string> {
-  const id = computerId();
-  if (Date.now() - checkedAt < 30_000) return Promise.resolve(id);
-  if (inflight) return inflight;
-  inflight = (async () => {
+/** Make sure an Orgo computer is awake. Returns its Orgo id. */
+export function ensureComputer(userId: string, orgoId?: string): Promise<string> {
+  const id = requireOrgoId(orgoId ?? env.orgoComputerId);
+  const last = checkedAt.get(id) ?? 0;
+  if (Date.now() - last < 30_000) return Promise.resolve(id);
+  const running = inflight.get(id);
+  if (running) return running;
+  const p = (async () => {
     try {
       const c = await orgo.getComputer(id);
       if (c.status === 'running' && !c.asleep) {
-        if (rowFor(userId).status !== 'running') setStatus(userId, 'running');
+        if (id === env.orgoComputerId && rowFor(userId).status !== 'running') setStatus(userId, 'running');
       } else if (c.status === 'suspended' || c.status === 'suspending' || c.asleep) {
         console.log(`[computer] waking ${id} (was ${c.status})`);
-        setStatus(userId, 'resuming');
+        if (id === env.orgoComputerId) setStatus(userId, 'resuming');
         for (let i = 0; i < 40 && (await orgo.getComputer(id)).status === 'suspending'; i++) await new Promise((res) => setTimeout(res, 3000));
         await orgo.resume(id);
         await waitRunning(id);
-        setStatus(userId, 'running');
+        if (id === env.orgoComputerId) setStatus(userId, 'running');
       } else if (c.status === 'frozen' || c.status === 'stopped' || c.status === 'error') {
-        setStatus(userId, 'starting');
+        if (id === env.orgoComputerId) setStatus(userId, 'starting');
         await orgo.start(id);
         await waitRunning(id);
-        setStatus(userId, 'running');
+        if (id === env.orgoComputerId) setStatus(userId, 'running');
       } else {
-        setStatus(userId, mapStatus(c.status));
+        if (id === env.orgoComputerId) setStatus(userId, mapStatus(c.status));
         await waitRunning(id);
-        setStatus(userId, 'running');
+        if (id === env.orgoComputerId) setStatus(userId, 'running');
       }
-      checkedAt = Date.now();
+      checkedAt.set(id, Date.now());
       return id;
     } catch (e: any) {
-      const msg = e instanceof OrgoError && e.status === 404 ? 'The computer set in ORGO_COMPUTER_ID was not found with this Orgo key.' : String(e?.message ?? e);
-      setStatus(userId, 'error', msg);
+      const msg = e instanceof OrgoError && e.status === 404 ? `Orgo computer ${id} was not found with this Orgo key.` : String(e?.message ?? e);
+      if (id === env.orgoComputerId) setStatus(userId, 'error', msg);
       throw new Error(msg);
     } finally {
-      inflight = null;
+      inflight.delete(id);
     }
   })();
-  return inflight;
+  inflight.set(id, p);
+  return p;
 }
 
 function deskBot(botId: string): DeskBot | null {
   const b = db.prepare('SELECT id, name, label, avatar_shape, avatar_color FROM bots WHERE id=?').get(botId) as any;
   return b ? { id: b.id, name: b.name, label: b.label ?? '', avatarShape: b.avatar_shape, avatarColor: b.avatar_color } : null;
 }
-
-const isPrimaryEngine = (botId: string) => (db.prepare('SELECT engine FROM bots WHERE id=?').get(botId) as any)?.engine === 'primary';
 
 /** The primary bot's own Chrome (when PRIMARY_CDP_URL names one) is never started or stopped by us. */
 const managesChrome = (botId: string) => !(isPrimaryEngine(botId) && env.primaryCdpUrl);
@@ -141,31 +169,35 @@ export function screenFor(userId: string, botId: string): Promise<BotScreen> {
 }
 
 async function lease(userId: string, botId: string): Promise<BotScreen> {
-  const id = await ensureComputer(userId);
-  const mine = db.prepare('SELECT screen_id, width, height FROM screens WHERE bot_id=?').get(botId) as any;
-  if (mine) {
+  const id = await ensureComputer(userId, orgoIdForBot(botId));
+  const mine = db.prepare('SELECT screen_id, width, height, orgo_id FROM screens WHERE bot_id=?').get(botId) as any;
+  if (mine && (mine.orgo_id?.trim() || env.orgoComputerId) === id) {
     const fresh = Date.now() - (verified.get(botId) ?? 0) < 120_000;
     if (fresh || mine.screen_id === 'default') {
-      db.prepare('UPDATE screens SET last_used_at=? WHERE bot_id=?').run(now(), botId);
+      db.prepare('UPDATE screens SET last_used_at=?, orgo_id=? WHERE bot_id=?').run(now(), id, botId);
       return { computerId: id, screenId: mine.screen_id, width: mine.width ?? undefined, height: mine.height ?? undefined };
     }
     try {
       const s = await orgo.getScreen(id, mine.screen_id);
       verified.set(botId, Date.now());
       saveSize(botId, s);
-      db.prepare('UPDATE screens SET last_used_at=? WHERE bot_id=?').run(now(), botId);
+      db.prepare('UPDATE screens SET last_used_at=?, orgo_id=? WHERE bot_id=?').run(now(), id, botId);
       return { computerId: id, screenId: mine.screen_id, width: s?.width ?? mine.width ?? undefined, height: s?.height ?? mine.height ?? undefined };
     } catch {
       // The screen is gone (the computer restarted): lease again below.
       db.prepare('DELETE FROM screens WHERE bot_id=?').run(botId);
       dressing.delete(botId);
     }
+  } else if (mine) {
+    db.prepare('DELETE FROM screens WHERE bot_id=?').run(botId);
+    dressing.delete(botId);
   }
 
-  const taken = new Set((db.prepare('SELECT screen_id FROM screens').all() as any[]).map((r) => r.screen_id as string));
+  const taken = takenScreenIds(id);
   const existing = await orgo.listScreens(id);
   let screen: OrgoScreen | undefined;
-  if (isPrimaryEngine(botId)) {
+  const ownHost = dedicatedComputer(botId) || isPrimaryEngine(botId);
+  if (ownHost) {
     screen = existing.find((s) => s.id === 'default' || s.default) ?? ({ id: 'default', display: ':99', width: 0, height: 0, default: true } as OrgoScreen);
     screen = { ...screen, id: 'default' };
   } else {
@@ -175,7 +207,7 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
       screen = await orgo.createScreen(id);
     }
   }
-  db.prepare('INSERT OR REPLACE INTO screens(bot_id,user_id,screen_id,last_used_at,width,height) VALUES (?,?,?,?,?,?)').run(botId, userId, screen.id, now(), screen.width || null, screen.height || null);
+  db.prepare('INSERT OR REPLACE INTO screens(bot_id,user_id,screen_id,last_used_at,width,height,orgo_id) VALUES (?,?,?,?,?,?,?)').run(botId, userId, screen.id, now(), screen.width || null, screen.height || null, id);
   verified.set(botId, Date.now());
   hub.emit(userId, { type: 'computer', state: computerState(userId) });
   return { computerId: id, screenId: screen.id, width: screen.width || undefined, height: screen.height || undefined };
@@ -192,7 +224,7 @@ export async function readyScreen(userId: string, botId: string, opts: { redress
   if (!d) {
     const bot = deskBot(botId);
     d = bot
-      ? dressScreen(bot, s.screenId, { manageChrome: managesChrome(botId) }).catch((e) => {
+      ? dressScreen(bot, s.screenId, { manageChrome: managesChrome(botId), computerId: s.computerId }).catch((e) => {
           console.warn(`[computer] could not dress ${s.screenId} for ${botId}: ${e?.message ?? e}`);
           dressing.delete(botId);
         })
@@ -230,7 +262,7 @@ export async function screenForWork(userId: string, botId: string): Promise<void
 export async function resetBotScreen(userId: string, botId: string): Promise<void> {
   const s = await screenFor(userId, botId);
   const bot = deskBot(botId);
-  if (bot) await resetScreen(bot, s.screenId, { manageChrome: managesChrome(botId) });
+  if (bot) await resetScreen(bot, s.screenId, { manageChrome: managesChrome(botId), computerId: s.computerId });
 }
 
 /** The bot is gone: stop what we ran on its screen and free the screen for the next bot. */
@@ -241,7 +273,8 @@ export async function releaseScreen(botId: string): Promise<void> {
   dressing.delete(botId);
   verified.delete(botId);
   if (mine.screen_id !== 'default') {
-    try { await undressScreen(botId, mine.screen_id); } catch (e: any) { console.warn(`[computer] undress failed: ${e?.message ?? e}`); }
+    const cid = (mine.orgo_id?.trim() || orgoIdForBot(botId));
+    try { await undressScreen(botId, mine.screen_id, { computerId: cid }); } catch (e: any) { console.warn(`[computer] undress failed: ${e?.message ?? e}`); }
   }
   hub.emit(mine.user_id, { type: 'computer', state: computerState(mine.user_id) });
 }
@@ -249,7 +282,9 @@ export async function releaseScreen(botId: string): Promise<void> {
 /** A deleted bot leaves nothing behind on the computer: its browser profile and its Library folder go. */
 export async function forgetBotFiles(botId: string): Promise<void> {
   if (!/^bot_[\w-]+$/.test(botId)) return;
-  await box.bash(`rm -rf -- ${box.quote(`${profilesRoot()}/${botId}`)} ${box.quote(`${libraryRoot()}/${botId}`)}`, 60);
+  let cid = env.orgoComputerId;
+  try { cid = orgoIdForBot(botId); } catch { /* no orgo configured */ }
+  await box.bash(`rm -rf -- ${box.quote(`${profilesRoot()}/${botId}`)} ${box.quote(`${libraryRoot()}/${botId}`)}`, 60, null, cid);
 }
 
 /** The shared computer is never suspended from the app (other things live on it). */

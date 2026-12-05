@@ -155,6 +155,7 @@ addColumn('bots', 'engine_port', 'INTEGER');
 addColumn('bots', 'handback_at', 'INTEGER');
 addColumn('screens', 'width', 'INTEGER');
 addColumn('screens', 'height', 'INTEGER');
+addColumn('screens', 'orgo_id', 'TEXT');
 // JSON list of the tools an approval card asked about: "Always allow" stores a policy for each of
 // them and for nothing else (older rows have none and only `tool`).
 addColumn('approvals', 'tools', 'TEXT');

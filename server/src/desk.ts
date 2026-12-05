@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { box, displayFor } from './box.js';
-import { SHAPES } from './avatar-shapes.js';
+import { pillEyesSvg, SHAPES } from './avatar-shapes.js';
 import type { AvatarShape } from './types.js';
 
 /**
@@ -73,9 +73,9 @@ function parseReply(output: string): Reply {
 }
 
 /** One call to hq-screen.py. A missing or failing script answers NOBASE so the caller can install it. */
-async function script(args: string[], screenId?: string, timeoutSec = 60): Promise<Reply> {
+async function script(args: string[], screenId?: string, timeoutSec = 60, computerId?: string): Promise<Reply> {
   const cmd = `[ -f ${SCRIPT} ] && python3 ${SCRIPT} ${args.map(box.quote).join(' ')} 2>&1 || echo HQ_NOBASE`;
-  const r = await box.bash(cmd, timeoutSec, screenId);
+  const r = await box.bash(cmd, timeoutSec, screenId, computerId);
   return parseReply(r.output);
 }
 
@@ -100,15 +100,16 @@ async function finish(first: Reply, what: string, maxSec: number): Promise<JobRe
 
 // ---------------------------------------------------------------- one-time machine setup
 
-let basePromise: Promise<void> | null = null;
+const basePromises = new Map<string, Promise<void>>();
+const baseKey = (computerId?: string) => (computerId?.trim() || 'default');
 
-async function setupBase(): Promise<void> {
+async function setupBase(computerId?: string): Promise<void> {
   const b = bundle();
-  const check = await script(['base-check', b.hash]);
+  const check = await script(['base-check', b.hash], undefined, 60, computerId);
   if (check.kind === 'BASE_OK') return;
   // The scripts are missing or changed: send them over in one piece and unpack.
   const packed = gzipSync(Buffer.from(JSON.stringify({ files: b.files }), 'utf8'));
-  await box.writeFile(`${ROOT}/bundle.json.gz`, packed);
+  await box.writeFile(`${ROOT}/bundle.json.gz`, packed, '0644', computerId);
   const unpack = [
     'import gzip, json, os',
     `root = ${JSON.stringify(ROOT)}`,
@@ -127,20 +128,23 @@ async function setupBase(): Promise<void> {
     "os.unlink(root + '/bundle.json.gz')",
     "print('HQ_UNPACKED')",
   ].join('\n');
-  const r = await box.bash(`python3 -c ${box.quote(unpack)} 2>&1`, 60);
+  const r = await box.bash(`python3 -c ${box.quote(unpack)} 2>&1`, 60, null, computerId);
   if (!r.output.includes('HQ_UNPACKED')) {
     throw new Error(`could not install the desktop scripts on the computer (python3 is needed): ${r.output.trim().slice(-300)}`);
   }
   // Package installs can take a while on a fresh computer.
-  await finish(await script(['base', b.hash]), 'computer setup', 900);
+  await finish(await script(['base', b.hash], undefined, 60, computerId), 'computer setup', 900);
 }
 
 /** One-time machine setup (packages, scripts, home server, Chrome policy/extension). Idempotent, memoised per process, cheap when already done. */
-export function ensureDeskBase(): Promise<void> {
-  if (!basePromise) {
-    basePromise = setupBase().catch((e) => { basePromise = null; throw e; });
+export function ensureDeskBase(computerId?: string): Promise<void> {
+  const key = baseKey(computerId);
+  let p = basePromises.get(key);
+  if (!p) {
+    p = setupBase(computerId).catch((e) => { basePromises.delete(key); throw e; });
+    basePromises.set(key, p);
   }
-  return basePromise;
+  return p;
 }
 
 // ---------------------------------------------------------------- colours
@@ -276,12 +280,7 @@ function avatarSvg(shape: string, fill: string): string {
   if (!def || !safe(def.d)) {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#fff"/><circle cx="24" cy="24" r="19" fill="${fill}"/></svg>`;
   }
-  const { y, dx, s } = def.eyes;
-  const eyes = [-1, 1].map((side) => {
-    const cx = 50 + side * dx;
-    return `<ellipse cx="${cx}" cy="${y}" rx="${7 * s}" ry="${9 * s}" fill="#fff"/><circle cx="${cx + 1.1 * s}" cy="${y + 2 * s}" r="${4 * s}" fill="#1C1C1C"/>`;
-  }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 92 92"><path d="${def.d}" fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="${def.d}" fill="${fill}"/>${eyes}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 92 92"><path d="${def.d}" fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="${def.d}" fill="${fill}"/>${pillEyesSvg(def.eyes)}</svg>`;
 }
 
 // ---------------------------------------------------------------- the look of one screen
