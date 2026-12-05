@@ -9,6 +9,9 @@ import { Icon } from './Icon';
 import { Menu } from './Menu';
 import { Transcript } from './Transcript';
 import { VoiceCallBar } from './VoiceCallBar';
+import { hasWeb3Identity } from './Web3Identity';
+import { EnsMark } from './EnsMark';
+import { Glyph } from './config/glyphs';
 
 export function ChatView() {
   const bot = useSelectedBot();
@@ -50,11 +53,22 @@ export function ChatView() {
                 { label: 'Open computer', onSelect: () => set({ viewerOpen: true, viewerMode: 'watch', viewerHint: null }) },
                 { label: 'New conversation', onSelect: () => api.fresh(bot.id).then(() => flash('Started a new conversation')).catch((e) => flash(e.message)) },
                 { label: 'Bot settings', onSelect: () => useConfigUI.getState().openBotSettings(bot.id) },
+                { label: 'Web3 Desk', hint: '⌘⇧D', onSelect: () => useConfigUI.getState().setView('desk') },
               ]}
             />
           )}
         </span>
         <div className="chat__header-right">
+          {hasWeb3Identity(bot) && bot.ensName ? (
+            <button type="button" className="chat__web3-pill" title={bot.ensName} onClick={() => useConfigUI.getState().setView('desk')}>
+              <EnsMark size={16} title="ENS" />
+              <span>{bot.ensName}</span>
+            </button>
+          ) : (
+            <button type="button" className="icon-btn icon-btn--bordered" onClick={() => useConfigUI.getState().setView('desk')} aria-label="Open Web3 Desk" title="Web3 Desk (⌘⇧D)">
+              <Glyph name="desk" size={16} opacity={0.66} />
+            </button>
+          )}
           {!detailsOpen && (
             <button type="button" className="icon-btn icon-btn--bordered" onClick={() => set({ detailsOpen: true })} aria-label="Show details" title="Show details">
               <Icon name="sidebar" opacity={0.66} style={{ transform: 'scaleX(-1)' }} />

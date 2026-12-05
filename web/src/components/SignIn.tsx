@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BotAvatar } from '../avatar/BotAvatar';
 import { api } from '../lib/api';
 import { useStore } from '../store';
-import { TrafficLights } from './Sidebar';
+import { TrafficLights } from './TrafficLights';
 
 export function SignIn() {
   const devLogin = useStore((s) => s.devLogin);
@@ -29,7 +29,7 @@ export function SignIn() {
       <div className="signin__chrome"><TrafficLights /></div>
       <div className="signin__card">
         <div className="signin__hero">
-          <BotAvatar shape="blob" color="black" size={84} />
+          <BotAvatar shape="clover" color="magenta" size={84} />
         </div>
         <h1 className="signin__title">Tribe</h1>
         <p className="signin__sub">AI teammates with their own computers. Hand them a task and they get it done.</p>

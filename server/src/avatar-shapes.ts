@@ -12,6 +12,17 @@ export interface ShapeDef {
   eyes: { y: number; dx: number; s: number };
 }
 
+/** Vertical pill eyes (white cutouts) shared by web + desk wallpapers. */
+export function pillEyesSvg(eyes: ShapeDef['eyes']): string {
+  const { y, dx, s } = eyes;
+  return [-1, 1]
+    .map((side) => {
+      const cx = 50 + side * dx;
+      return `<ellipse cx="${f(cx)}" cy="${f(y)}" rx="${f(5.4 * s)}" ry="${f(11.2 * s)}" fill="#FFFFFF"/>`;
+    })
+    .join('');
+}
+
 type Pt = [number, number];
 const f = (n: number) => +n.toFixed(2);
 
@@ -110,9 +121,10 @@ const BASE: Record<string, ShapeDef> = {
   },
   leaf: { d: 'M20 80A54 54 0 0 1 80 20A54 54 0 0 1 20 80Z', eyes: E(50, 7.5, 0.85) },
   sparkle: { d: 'M50 6Q61 39 94 50Q61 61 50 94Q39 61 6 50Q39 39 50 6Z', eyes: E(49, 7, 0.8) },
+  /** Four overlapping circles (reference mascot): eight soft lobes, pill eyes in the centre. */
   clover: {
-    d: ring(3, 18, 50, 51).map(([x, y]) => circle(x, y, 21)).join('') + circle(50, 51, 18),
-    eyes: E(52),
+    d: circle(50, 32, 21) + circle(50, 68, 21) + circle(32, 50, 21) + circle(68, 50, 21),
+    eyes: E(50, 9, 1),
   },
   flower: {
     d: ring(6, 25, 50, 50, -Math.PI / 2 + Math.PI / 6).map(([x, y]) => circle(x, y, 15)).join('') + circle(50, 50, 25),

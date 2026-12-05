@@ -1,0 +1,88 @@
+.ens-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ens-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.ens-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cfg-section__label--ens,
+.create-modal__field-label--ens {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.web3-card {
+  border-radius: 12px;
+  border: 0.5px solid var(--color-border-tertiary);
+  background: var(--color-bg-sidebar);
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+.web3-card--compact { padding: 10px 12px; gap: 8px; }
+.web3-card__ens {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #8ab4ff;
+  word-break: break-all;
+  margin: 0;
+}
+.web3-card__ens > span { min-width: 0; }
+.web3-card__empty .ens-mark { vertical-align: -3px; margin-right: 6px; }
+.web3-card__grid {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.web3-card__grid > div {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+  font-size: 12px;
+}
+.web3-card__grid dt { color: var(--color-ink-secondary); margin: 0; }
+.web3-card__grid dd { margin: 0; word-break: break-all; }
+.web3-card__mono { font-family: ui-monospace, monospace; font-size: 11px; }
+.web3-card__empty { margin: 0; font-size: 13px; color: var(--color-ink-secondary); line-height: 1.45; }
+.web3-card__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  border: 0.5px solid var(--color-border-tertiary);
+  background: var(--color-bg-elevated);
+  color: inherit;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.web3-card__cta:hover { background: var(--color-bg-hover); }
+.chat__web3-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(240px, 40vw);
+  border-radius: 999px;
+  border: 0.5px solid var(--color-border-tertiary);
+  background: var(--color-bg-elevated);
+  padding: 4px 10px 4px 6px;
+  font-size: 12px;
+  color: #8ab4ff;
+  cursor: pointer;
+}
+.chat__web3-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat__web3-pill:hover { background: var(--color-bg-hover); }

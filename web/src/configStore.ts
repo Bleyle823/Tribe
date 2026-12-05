@@ -72,9 +72,11 @@ function onServerEvent(e: Event) {
 window.addEventListener('tribe:event', onServerEvent);
 window.addEventListener('bothq:event', onServerEvent);
 
-// Picking a bot anywhere (sidebar, search) goes back to its chat.
+// Picking a bot in the sidebar leaves Tasks; stay on Web3 Desk when selecting an agent in 3D.
 useStore.subscribe((s, prev) => {
-  if (s.selectedBotId !== prev.selectedBotId && useConfigUI.getState().view !== 'chat') useConfigUI.getState().setView('chat');
+  if (s.selectedBotId === prev.selectedBotId) return;
+  const view = useConfigUI.getState().view;
+  if (view === 'tasks') useConfigUI.getState().setView('chat');
 });
 
 export const useVersion = (key: string) => useConfigUI((s) => s.versions[key] ?? 0);

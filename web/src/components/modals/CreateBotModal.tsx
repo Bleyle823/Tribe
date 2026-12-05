@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { COLOR_ORDER, palette } from '../../lib/colors';
 import { useStore } from '../../store';
 import { Icon } from '../Icon';
+import { EnsMark } from '../EnsMark';
 import { Modal } from './Modal';
 
 const ROWS = [PICKER_SHAPES.slice(0, 5), PICKER_SHAPES.slice(5, 10), PICKER_SHAPES.slice(10)];
@@ -13,8 +14,8 @@ const COLOR_ROWS = [COLOR_ORDER.slice(0, 6), COLOR_ORDER.slice(6)];
 export function CreateBotModal() {
   const setModal = useStore((s) => s.setModal);
   const [name, setName] = useState('');
-  const [shape, setShape] = useState<AvatarShape>('heart');
-  const [color, setColor] = useState<AvatarColor>('orange');
+  const [shape, setShape] = useState<AvatarShape>('clover');
+  const [color, setColor] = useState<AvatarColor>('magenta');
   const [mode, setMode] = useState<Bot['mode']>('personal');
   const [ensSubname, setEnsSubname] = useState('');
   const [hederaAccount, setHederaAccount] = useState('');
@@ -89,7 +90,10 @@ export function CreateBotModal() {
           </div>
           <div className="create-modal__web3">
             <label className="create-modal__field">
-              <span>ENS subname</span>
+              <span className="create-modal__field-label--ens">
+                <EnsMark size={16} title="ENS" />
+                ENS subname
+              </span>
               <input className="text-input" value={ensSubname} onChange={(e) => setEnsSubname(e.target.value)} placeholder="doug" aria-label="ENS subname" />
             </label>
             <label className="create-modal__field">
@@ -106,7 +110,12 @@ export function CreateBotModal() {
               </select>
             </label>
           </div>
-          <p className="create-modal__hint">Subname becomes <code>{ensSubname.trim() ? `${ensSubname.trim().toLowerCase()}.tribe.eth` : 'name.tribe.eth'}</code> under ENS_PARENT.</p>
+          <p className="create-modal__hint ens-label">
+            <EnsMark size={14} title="ENS" />
+            <span>
+              Subname becomes <code>{ensSubname.trim() ? `${ensSubname.trim().toLowerCase()}.tribe.eth` : 'name.tribe.eth'}</code> under ENS_PARENT.
+            </span>
+          </p>
           <div className="mode-pick" role="radiogroup" aria-label="Bot type">
             <button type="button" role="radio" aria-checked={mode === 'personal'} className={`mode-pick__opt${mode === 'personal' ? ' is-active' : ''}`} onClick={() => setMode('personal')}>
               <span className="mode-pick__title">Personal assistant</span>

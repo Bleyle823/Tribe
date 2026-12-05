@@ -1,6 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lsGet, lsSet } from '../lib/storage';
 import { useStore } from '../store';
 import type { OfficeAgent } from './Office3D';
+import { AgentRoleIcon } from '../avatar/AgentRoleIcon';
+import { EnsLabel, EnsMark } from '../components/EnsMark';
 
 const Office3D = lazy(() => import('./Office3D').then((m) => ({ default: m.Office3D })));
 import './desk.css';
@@ -70,6 +73,8 @@ type DeskState = {
   treasuryDry: boolean;
 };
 
+const LS_OFFICE_3D = 'tribe-desk-office-3d';
+
 async function deskFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { credentials: 'include', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } });
   const body = await res.json();
@@ -81,7 +86,11 @@ export function DeskView() {
   const [state, setState] = useState<DeskState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [office, setOffice] = useState(false);
+  const [office, setOffice] = useState(() => lsGet(LS_OFFICE_3D) !== '0');
+  const setOfficeMode = (next: boolean) => {
+    setOffice(next);
+    lsSet(LS_OFFICE_3D, next ? '1' : '0');
+  };
   const [selected, setSelected] = useState<string | null>('researcher');
   const [hireName, setHireName] = useState('');
   const [resolved, setResolved] = useState<Record<string, string> | null>(null);
@@ -161,15 +170,31 @@ export function DeskView() {
     <main className="desk">
       <header className="desk__bar">
         <div>
-          <h1>Desk</h1>
+          <h1>Web3 Desk</h1>
           <p>{state ? `${state.dry ? 'Dry run. No Hedera key is set, so nothing is submitted.' : 'Live on Hedera testnet.'} Parent ${state.parent}` : 'Loading the desk.'}</p>
         </div>
-        <button type="button" className="desk__toggle" onClick={() => setOffice((v) => !v)} aria-pressed={office}>
-          {office ? 'Chat view' : '3D office'}
-        </button>
+        <div className="desk__view-toggle segmented" role="group" aria-label="Desk view">
+          <button type="button" className={office ? 'is-active' : ''} onClick={() => setOfficeMode(true)} aria-pressed={office}>
+            3D office
+          </button>
+          <button type="button" className={!office ? 'is-active' : ''} onClick={() => setOfficeMode(false)} aria-pressed={!office}>
+            Agent cards
+          </button>
+        </div>
       </header>
+      {state && (
+        <section className="desk__web3-strip" aria-label="Web3 status">
+          <span className={`desk__chip${state.dry ? ' is-dry' : ' is-live'}`}>{state.dry ? 'Desk dry run' : 'Hedera testnet'}</span>
+          <span className="desk__chip desk__chip--ens">
+            <EnsLabel markSize={14}>{state.parent}</EnsLabel>
+          </span>
+          <span className="desk__chip">x402 · Launa</span>
+          <span className={`desk__chip${state.treasuryDry ? ' is-dry' : ''}`}>Treasury {state.treasuryDry ? 'dry' : 'live'}</span>
+        </section>
+      )}
       {error && <p className="desk__error">{error}</p>}
-      {office ? (
+      <section className="desk__stage" id="desk-3d-office">
+        {office ? (
         <Suspense fallback={<p className="desk__bar p">Loading the 3D office…</p>}>
           <Office3D
             agents={agents}
@@ -185,8 +210,14 @@ export function DeskView() {
         <section className="desk__agents">
           {(state?.agents ?? []).map((a) => (
             <button type="button" key={agentKey(a)} className={`desk__card${selected === agentKey(a) ? ' is-selected' : ''}`} onClick={() => pickAgent(a)}>
+              <span className="desk__card-icon">
+                <AgentRoleIcon role={a.role} size={44} title={a.displayName ?? a.role} />
+              </span>
               <strong>{a.displayName ?? a.name}</strong>
-              <span>{a.name}</span>
+              <span className="desk__ens-line">
+                <EnsMark size={13} title="ENS" />
+                <span>{a.name}</span>
+              </span>
               <span>{a.description}</span>
               <span>{a.pose.line}</span>
               <code>{a.hederaAccount}</code>
@@ -195,6 +226,12 @@ export function DeskView() {
           ))}
         </section>
       )}
+      </section>
+      {!office && (
+        <button type="button" className="desk__fab-3d" onClick={() => setOfficeMode(true)}>
+          Show 3D office
+        </button>
+      )}
       {(state?.bots ?? []).length > 0 && (
         <section className="desk__team">
           <h2>Your agents</h2>
@@ -202,7 +239,17 @@ export function DeskView() {
             {state!.bots.map((b) => (
               <li key={b.id}>
                 <strong>{b.name}</strong> {b.label && `· ${b.label}`}
-                {b.ensName ? <span>{b.ensName}</span> : <span>No ENS subname yet</span>}
+                {b.ensName ? (
+                  <span className="desk__ens-line">
+                    <EnsMark size={14} title="ENS" />
+                    <span>{b.ensName}</span>
+                  </span>
+                ) : (
+                  <span className="desk__ens-line desk__ens-line--muted">
+                    <EnsMark size={14} title="ENS" />
+                    <span>No subname yet</span>
+                  </span>
+                )}
                 {b.deskRole ? <span>Desk: {b.deskRole}</span> : null}
                 <code>{b.hederaAccount || 'No Hedera account'}</code>
               </li>
@@ -216,7 +263,10 @@ export function DeskView() {
         <button type="button" disabled={busy} onClick={() => run('overcap')}>Over the cap</button>
       </section>
       <section className="desk__hire">
-        <h2>Hire by name</h2>
+        <h2 className="desk__section-title desk__section-title--ens">
+          <EnsMark size={20} title="ENS" />
+          Hire by ENS name
+        </h2>
         <form onSubmit={(e) => { e.preventDefault(); void resolve(); }}>
           <input value={hireName} onChange={(e) => setHireName(e.target.value)} placeholder={state ? `researcher.${state.parent}` : 'researcher.tribe.eth'} aria-label="ENS name" />
           <button type="submit">Resolve</button>

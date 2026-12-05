@@ -59,8 +59,8 @@ function mapToRetroAgent(agent: OfficeAgent): RetroOfficeAgent {
   const tint = ROLE_COLORS[roleKey] ?? agent.color ?? stringToColor(id);
   return {
     id,
-    name: agent.title || roleKey,
-    subtitle: agent.name,
+    name: agent.name || agent.title || roleKey,
+    subtitle: agent.title && agent.name !== agent.title ? agent.title : roleKey,
     status: isWorkingPose(agent.pose) ? 'working' : 'idle',
     color: tint,
     item: getDeterministicItem(id),

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { ArrowLeft, CircleCheck, Download, FileText, Folder, ListChecks, Play, Settings, Sparkle, Trash, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Boxes, CircleCheck, Download, FileText, Folder, ListChecks, Play, Settings, Sparkle, Trash, type LucideIcon } from 'lucide-react';
 
 /** Settings/library glyphs, all Lucide (ISC, see THIRD_PARTY_NOTICES.md). `filled` paints the shape solid. */
 const GLYPHS = {
@@ -13,6 +13,7 @@ const GLYPHS = {
   spark: { icon: Sparkle, filled: true },
   arrow_left: { icon: ArrowLeft },
   tasks: { icon: ListChecks },
+  desk: { icon: Boxes, filled: true },
 } satisfies Record<string, { icon: LucideIcon; filled?: boolean }>;
 
 export type GlyphName = keyof typeof GLYPHS;

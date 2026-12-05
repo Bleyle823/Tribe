@@ -7,6 +7,7 @@ import { useConfigUI, useVersion, type BotSettingsTab } from '../../configStore'
 import { useStore } from '../../store';
 import { Icon } from '../Icon';
 import { Modal } from '../modals/Modal';
+import { EnsMark } from '../EnsMark';
 import { Glyph } from './glyphs';
 import { ConfirmButton, Field, Segmented, Switch, nextRunLabel, shortDate } from './ui';
 
@@ -173,7 +174,10 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       </section>
 
       <section className="cfg-section cfg-grid">
-        <div className="cfg-section__label">ENS and Hedera</div>
+        <div className="cfg-section__label cfg-section__label--ens">
+          <EnsMark size={18} title="ENS" />
+          ENS and Hedera
+        </div>
         <Field label="ENS subname" htmlFor="cfg-ens" hint={draft.ensSubname.trim() ? `${draft.ensSubname.trim().toLowerCase()}.tribe.eth` : 'Shown on the desk and in resolve-and-pay. Parent name comes from ENS_PARENT.'}>
           <input id="cfg-ens" className="text-input" value={draft.ensSubname} placeholder="doug" onChange={(e) => put('ensSubname', e.target.value)} />
         </Field>

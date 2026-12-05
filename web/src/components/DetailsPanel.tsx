@@ -15,6 +15,7 @@ import { useConfigUI } from '../configStore';
 import { Glyph } from './config/glyphs';
 import { LibraryTab } from './config/LibraryTab';
 import { BotTasks } from './config/TasksView';
+import { hasWeb3Identity, Web3IdentityCard } from './Web3Identity';
 
 // Other files import this from here; it lives in lib/computer so the viewer can use it too.
 export { computerStatusText };
@@ -103,6 +104,17 @@ export function DetailsPanel() {
         </div>
         {tab === 'activity' ? (
           <div className="details__sections">
+            {bot.kind !== 'room' && (
+              <section>
+                <div className="section-label section-label--row">
+                  <span>Web3</span>
+                  {hasWeb3Identity(bot) ? (
+                    <button type="button" className="link-btn link-btn--small" onClick={() => useConfigUI.getState().setView('desk')}>3D desk</button>
+                  ) : null}
+                </div>
+                <Web3IdentityCard bot={bot} />
+              </section>
+            )}
             <section>
               <div className="section-label section-label--row">
                 <span>Upcoming</span>

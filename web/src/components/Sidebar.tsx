@@ -1,8 +1,11 @@
 import { memo, useCallback, useState } from 'react';
 import { useConfigUI } from '../configStore';
+import { DeskIsland } from './config/DeskIsland';
 import { TasksIsland } from './config/TasksView';
+import { TrafficLights } from './TrafficLights';
 import type { Bot } from '@shared/types';
 import { BotAvatarFor } from '../avatar/BotAvatar';
+import { AgentRoleIcon } from '../avatar/AgentRoleIcon';
 import { displayName, useStore } from '../store';
 import { api } from '../lib/api';
 import { Icon } from './Icon';
@@ -11,16 +14,6 @@ import { Menu } from './Menu';
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
-}
-
-export function TrafficLights() {
-  return (
-    <div className="traffic-lights" aria-hidden>
-      <span style={{ background: '#FF5F57' }} />
-      <span style={{ background: '#FEBC2E' }} />
-      <span style={{ background: '#28C840' }} />
-    </div>
-  );
 }
 
 function previewFor(bot: Bot, running: boolean, awaiting: string | null) {
@@ -33,7 +26,7 @@ const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect
   return (
     <button type="button" className={`bot-row${selected ? ' is-selected' : ''}`} onClick={() => onSelect(bot.id)} aria-current={selected || undefined}>
       <span className="bot-row__avatar">
-        <BotAvatarFor bot={bot} size={36} />
+        {bot.deskRole ? <AgentRoleIcon role={bot.deskRole} size={36} title={displayName(bot)} /> : <BotAvatarFor bot={bot} size={36} />}
         {(running || awaiting || bot.unread > 0) && (
           <span className={`status-dot ${awaiting ? 'is-attention' : running ? 'is-working' : 'is-unread'}`} aria-label={awaiting ? 'Needs attention' : running ? 'Working' : 'Unread activity'} />
         )}
@@ -89,9 +82,7 @@ export function Sidebar() {
 
       <div className="sidebar__scroll">
         <TasksIsland />
-        <button type="button" className={`sidebar-island${view === 'desk' ? ' is-active' : ''}`} onClick={() => useConfigUI.getState().setView('desk')} title="Desk" aria-pressed={view === 'desk'}>
-          <span className="sidebar-island__label">Desk</span>
-        </button>
+        <DeskIsland />
         {primary && (
           <div className="pinned">
             <button type="button" className={`pinned__tile${selectedBotId === primary.id ? ' is-selected' : ''}`} onClick={() => selectBot(primary.id)} title={displayName(primary)}>

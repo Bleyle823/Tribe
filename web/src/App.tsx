@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { startEvents } from './lib/events';
 import { isConnectedMessage } from './lib/api';
 import { useStore } from './store';
@@ -14,7 +14,7 @@ import { SearchModal } from './components/modals/SearchModal';
 import { ConfigLayer } from './components/config/ConfigLayer';
 import { TasksView } from './components/config/TasksView';
 import { useConfigUI } from './configStore';
-import { DeskView } from './desk/DeskView';
+const DeskView = lazy(() => import('./desk/DeskView').then((m) => ({ default: m.DeskView })));
 
 function Shell() {
   const detailsOpen = useStore((s) => s.detailsOpen);
@@ -49,6 +49,7 @@ function Shell() {
       const key = e.key.toLowerCase();
       if (key === 'k') { e.preventDefault(); st.setModal(st.modal === 'search' ? null : 'search'); }
       else if (key === 'b') { e.preventDefault(); st.set({ sidebarCollapsed: !st.sidebarCollapsed }); }
+      else if (e.shiftKey && key === 'd') { e.preventDefault(); useConfigUI.getState().setView('desk'); }
       else if (e.shiftKey && (key === ',' || key === '<')) { e.preventDefault(); st.set({ detailsOpen: !st.detailsOpen }); }
       else if (key === ',') { e.preventDefault(); useConfigUI.getState().openAppSettings(); }
     };
@@ -59,7 +60,15 @@ function Shell() {
   return (
     <div className={`app${collapsed ? ' is-sidebar-collapsed' : ''}${detailsOpen && hasBot && view === 'chat' ? ' has-details' : ''}`}>
       <Sidebar />
-      {view === 'tasks' ? <TasksView /> : view === 'desk' ? <DeskView /> : <ChatView />}
+      {view === 'tasks' ? (
+        <TasksView />
+      ) : view === 'desk' ? (
+        <Suspense fallback={<div className="boot" aria-busy>Loading desk…</div>}>
+          <DeskView />
+        </Suspense>
+      ) : (
+        <ChatView />
+      )}
       {detailsOpen && hasBot && view === 'chat' && <DetailsPanel />}
       {modal === 'create' && <CreateBotModal />}
       {modal === 'group' && <CreateGroupModal />}
