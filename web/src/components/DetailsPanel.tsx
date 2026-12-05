@@ -16,6 +16,7 @@ import { Glyph } from './config/glyphs';
 import { LibraryTab } from './config/LibraryTab';
 import { BotTasks } from './config/TasksView';
 import { hasWeb3Identity, Web3IdentityCard } from './Web3Identity';
+import { BotIntegrationRows } from './BotIntegrationRows';
 
 // Other files import this from here; it lives in lib/computer so the viewer can use it too.
 export { computerStatusText };
@@ -144,6 +145,7 @@ export function DetailsPanel() {
                     <span className="panel-row__title" style={{ flex: 1 }}>Add to Slack</span>
                     <Icon name="chev_right" size={12} opacity={0.56} />
                   </button>
+                  <BotIntegrationRows botId={bot.id} onApps={() => set({ modal: 'apps' })} />
                 </div>
               </section>
             )}

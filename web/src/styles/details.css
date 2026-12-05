@@ -35,7 +35,8 @@
 .panel-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; width: 100%; text-align: left; }
 .panel-row--routine { height: 48px; }
 .panel-row--link, .panel-row--action { cursor: pointer; }
-.panel-row--link { height: 36px; gap: 6px; }
+.panel-row--link { min-height: 36px; height: auto; gap: 6px; }
+.panel-card > .panel-row:not(.panel-row--link) { min-height: 36px; height: auto; align-items: center; }
 .panel-row--link:hover, .panel-row--action:hover:not(:disabled) { background: var(--color-bg-hover); }
 .panel-row--action { height: 32px; gap: 8px; font-size: 13px; line-height: 18px; color: var(--color-text-secondary); }
 .panel-row--setting { height: 30px; justify-content: space-between; padding: 6px 4px 6px 8px; font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--color-ink); }
