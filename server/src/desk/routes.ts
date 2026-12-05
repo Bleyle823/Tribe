@@ -10,9 +10,12 @@ import { treasury } from '../treasury/config.js';
 import type { Role } from './config.js';
 import { requireUser, type AuthVars } from '../lib/auth.js';
 import { listBots } from '../store.js';
+import { listPlugins } from '../plugins/registry.js';
 
 export const deskApi = new Hono<AuthVars>();
 deskApi.use('*', requireUser);
+
+deskApi.get('/plugins', (c) => c.json({ plugins: listPlugins() }));
 
 deskApi.get('/state', (c) => {
   const user = c.get('user');

@@ -12,6 +12,7 @@ import { setCheckins } from '../proactive.js';
 import { createRoom, postToRoom } from './rooms.js';
 import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
+import { getPluginTools } from '../plugins/registry.js';
 
 export interface ToolCtx {
   userId: string;
@@ -88,7 +89,7 @@ async function xSearch(a: any): Promise<string> {
 }
 
 
-export const TOOLS: ToolDef[] = [
+const CORE_TOOLS: ToolDef[] = [
   {
     name: 'save_file',
     description: "Save a finished deliverable (report, notes, CSV, code, markdown) to your Library so the user can open and download it. It lands in your Library folder on your computer (the path is in your instructions); files you write into that folder yourself show up in the Library too.",
@@ -393,6 +394,33 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'run_news_trader_brief',
+    description:
+      'News-trader brief for the pinned market: live X research plus scout book and Polymarket prices when plugins are enabled. Does not trade by itself; pair with desk_run_decision or explain thesis to the user.',
+    parameters: obj({
+      query: { type: 'string', description: 'What to research on X about the market.' },
+    }, ['query']),
+    activity: 'searching_web',
+    label: 'News trader brief',
+    impl: async (a, ctx) => {
+      const news = await xSearch({ query: String(a.query ?? '') });
+      const { predictionContext } = await import('../treasury/read.js');
+      const ctxData = await predictionContext(ctx.userId);
+      let prices: unknown = null;
+      try {
+        const { marketPrices } = await import('../plugins/providers/polymarket-api.js');
+        const { desk } = await import('../desk/config.js');
+        if (desk.conditionId) prices = await marketPrices(desk.conditionId);
+      } catch {
+        prices = null;
+      }
+      return {
+        output: JSON.stringify({ news, prediction: ctxData, polymarketPrices: prices }),
+        summary: 'News trader brief ready',
+      };
+    },
+  },
+  {
     name: 'swap_on_hedera',
     description: 'Swap on Hedera testnet (SaucerSwap router) with an explicit amountIn integer string. Only the CFO desk bot may execute. Never invent amountIn; use the user’s stated amount.',
     parameters: obj({
@@ -465,6 +493,23 @@ export const TOOLS: ToolDef[] = [
     },
   },
 ];
+
+function mergePluginTools(): ToolDef[] {
+  const pluginRows = getPluginTools();
+  return pluginRows.map((p) => ({
+    name: p.name,
+    description: p.description,
+    parameters: p.parameters,
+    activity: p.activity,
+    label: p.label,
+    impl: async (args: any, ctx: ToolCtx) => {
+      const r = await p.impl(args, { userId: ctx.userId, botId: ctx.botId });
+      return { output: r.output, summary: r.summary, endTurn: r.endTurn };
+    },
+  }));
+}
+
+export const TOOLS: ToolDef[] = [...CORE_TOOLS, ...mergePluginTools()];
 
 export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
 
