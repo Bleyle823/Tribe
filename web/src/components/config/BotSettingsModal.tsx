@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AvatarColor, AvatarShape, Bot, Memory, Routine, Skill } from '@shared/types';
+import type { AvatarColor, AvatarShape, Bot, DeskRole, Memory, Routine, Skill } from '@shared/types';
 import { BotAvatar, BotAvatarFor, PICKER_SHAPES } from '../../avatar/BotAvatar';
 import { COLOR_ORDER, botVars, palette } from '../../lib/colors';
 import { configApi, type BotSettingsBundle } from '../../lib/configApi';
@@ -86,8 +86,22 @@ export function BotSettingsModal() {
 
 // ---------------------------------------------------------------------------
 
-type Draft = Pick<Bot, 'name' | 'label' | 'description' | 'instructions' | 'avatarShape' | 'avatarColor' | 'effort' | 'mode'>;
-const draftOf = (b: Bot): Draft => ({ name: b.name, label: b.label, description: b.description, instructions: b.instructions, avatarShape: b.avatarShape, avatarColor: b.avatarColor, effort: b.effort, mode: b.mode });
+type Draft = Pick<Bot, 'name' | 'label' | 'description' | 'instructions' | 'avatarShape' | 'avatarColor' | 'effort' | 'mode' | 'ensSubname' | 'hederaAccount' | 'deskRole' | 'evmAddress' | 'evmChainId'>;
+const draftOf = (b: Bot): Draft => ({
+  name: b.name,
+  label: b.label,
+  description: b.description,
+  instructions: b.instructions,
+  avatarShape: b.avatarShape,
+  avatarColor: b.avatarColor,
+  effort: b.effort,
+  mode: b.mode,
+  ensSubname: b.ensSubname,
+  hederaAccount: b.hederaAccount,
+  deskRole: b.deskRole,
+  evmAddress: b.evmAddress,
+  evmChainId: b.evmChainId,
+});
 
 function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(bot));
@@ -156,6 +170,31 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
         <Field label="Used as">
           <Segmented label="Bot type" value={draft.mode} options={[{ value: 'personal', label: 'Personal assistant' }, { value: 'teammate', label: 'Teammate' }]} onChange={(v) => put('mode', v)} />
         </Field>
+      </section>
+
+      <section className="cfg-section cfg-grid">
+        <div className="cfg-section__label">ENS and Hedera</div>
+        <Field label="ENS subname" htmlFor="cfg-ens" hint={draft.ensSubname.trim() ? `${draft.ensSubname.trim().toLowerCase()}.tribe.eth` : 'Shown on the desk and in resolve-and-pay. Parent name comes from ENS_PARENT.'}>
+          <input id="cfg-ens" className="text-input" value={draft.ensSubname} placeholder="doug" onChange={(e) => put('ensSubname', e.target.value)} />
+        </Field>
+        <Field label="Hedera account" htmlFor="cfg-hedera">
+          <input id="cfg-hedera" className="text-input" value={draft.hederaAccount} placeholder="0.0.12345" onChange={(e) => put('hederaAccount', e.target.value)} />
+        </Field>
+        <Field label="Desk role" htmlFor="cfg-desk-role" hint="Researcher, scout, and CFO run the prediction-market desk. Leave empty for a normal assistant like Doug.">
+          <select id="cfg-desk-role" className="text-input" value={draft.deskRole} onChange={(e) => put('deskRole', e.target.value as DeskRole)}>
+            <option value="">None</option>
+            <option value="researcher">Researcher</option>
+            <option value="scout">Scout</option>
+            <option value="cfo">CFO</option>
+          </select>
+        </Field>
+        <Field label="EVM address" htmlFor="cfg-evm" hint="Treasury wallet on the configured L2 testnet (CFO swaps).">
+          <input id="cfg-evm" className="text-input" value={draft.evmAddress} placeholder="0x…" onChange={(e) => put('evmAddress', e.target.value)} />
+        </Field>
+        <Field label="EVM chain id" htmlFor="cfg-evm-chain" hint="Optional override; default comes from EVM_CHAIN_ID on the server.">
+          <input id="cfg-evm-chain" className="text-input" value={draft.evmChainId ?? ''} placeholder="84532" onChange={(e) => put('evmChainId', e.target.value ? Number(e.target.value) : null)} />
+        </Field>
+        {bot.hcs14 ? <Field label="HCS-14"><code className="cfg-code">{bot.hcs14}</code></Field> : null}
       </section>
 
       <div className={`cfg-savebar${dirty ? ' is-dirty' : ''}`}>

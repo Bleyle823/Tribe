@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { AvatarColor, AvatarShape, Bot } from '@shared/types';
+import type { AvatarColor, AvatarShape, Bot, DeskRole } from '@shared/types';
 import { BotAvatar, PICKER_SHAPES } from '../../avatar/BotAvatar';
 import { api } from '../../lib/api';
 import { COLOR_ORDER, palette } from '../../lib/colors';
@@ -16,6 +16,9 @@ export function CreateBotModal() {
   const [shape, setShape] = useState<AvatarShape>('heart');
   const [color, setColor] = useState<AvatarColor>('orange');
   const [mode, setMode] = useState<Bot['mode']>('personal');
+  const [ensSubname, setEnsSubname] = useState('');
+  const [hederaAccount, setHederaAccount] = useState('');
+  const [deskRole, setDeskRole] = useState<DeskRole>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const close = useCallback(() => setModal(null), [setModal]);
@@ -25,7 +28,15 @@ export function CreateBotModal() {
     if (!canCreate) return;
     setBusy(true); setError(null);
     try {
-      const { bot } = await api.createBot({ name: name.trim(), avatarShape: shape, avatarColor: color, mode });
+      const { bot } = await api.createBot({
+        name: name.trim(),
+        avatarShape: shape,
+        avatarColor: color,
+        mode,
+        ensSubname: ensSubname.trim() || undefined,
+        hederaAccount: hederaAccount.trim() || undefined,
+        deskRole: deskRole || undefined,
+      });
       const st = useStore.getState();
       st.set({ bots: st.bots.some((b) => b.id === bot.id) ? st.bots : [...st.bots, bot] });
       st.selectBot(bot.id);
@@ -76,6 +87,26 @@ export function CreateBotModal() {
               </div>
             ))}
           </div>
+          <div className="create-modal__web3">
+            <label className="create-modal__field">
+              <span>ENS subname</span>
+              <input className="text-input" value={ensSubname} onChange={(e) => setEnsSubname(e.target.value)} placeholder="doug" aria-label="ENS subname" />
+            </label>
+            <label className="create-modal__field">
+              <span>Hedera account</span>
+              <input className="text-input" value={hederaAccount} onChange={(e) => setHederaAccount(e.target.value)} placeholder="0.0.12345" aria-label="Hedera account" />
+            </label>
+            <label className="create-modal__field">
+              <span>Desk role</span>
+              <select className="text-input" value={deskRole} onChange={(e) => setDeskRole(e.target.value as DeskRole)} aria-label="Desk role">
+                <option value="">None</option>
+                <option value="researcher">Researcher</option>
+                <option value="scout">Scout</option>
+                <option value="cfo">CFO</option>
+              </select>
+            </label>
+          </div>
+          <p className="create-modal__hint">Subname becomes <code>{ensSubname.trim() ? `${ensSubname.trim().toLowerCase()}.tribe.eth` : 'name.tribe.eth'}</code> under ENS_PARENT.</p>
           <div className="mode-pick" role="radiogroup" aria-label="Bot type">
             <button type="button" role="radio" aria-checked={mode === 'personal'} className={`mode-pick__opt${mode === 'personal' ? ' is-active' : ''}`} onClick={() => setMode('personal')}>
               <span className="mode-pick__title">Personal assistant</span>

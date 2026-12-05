@@ -1,0 +1,143 @@
+import crypto from 'node:crypto';
+import { desk, ROLES } from './config.js';
+import { recordOf } from './fleet.js';
+import { putSetting, saveFleet } from './store.js';
+
+export type ChainWrite = { id: string; dry: boolean; hashscan: string | null };
+
+function hashscan(txId: string) {
+  return `https://hashscan.io/testnet/transaction/${txId}`;
+}
+
+/** Submit the decision JSON to the HCS topic. Dry runs keep the message and do not invent a transaction. */
+export async function logDecision(body: unknown): Promise<ChainWrite> {
+  const message = JSON.stringify(body);
+  if (desk.dry || !desk.topicId) {
+    const id = `local-${crypto.createHash('sha256').update(message).digest('hex').slice(0, 16)}`;
+    return { id, dry: true, hashscan: null };
+  }
+  const sdk = await import('@hashgraph/sdk');
+  const client = clientOf(sdk);
+  const tx = await new sdk.TopicMessageSubmitTransaction()
+    .setTopicId(sdk.TopicId.fromString(desk.topicId))
+    .setMessage(message)
+    .execute(client);
+  const id = tx.transactionId.toString();
+  return { id, dry: false, hashscan: hashscan(id) };
+}
+
+/** Stake HBAR on the Predera market. Over-cap stakes are not sent here. */
+export async function stake(side: 'YES' | 'NO', tinybar: number): Promise<ChainWrite> {
+  if (desk.dry || !desk.marketAddress) {
+    return { id: `unstaked-${side.toLowerCase()}`, dry: true, hashscan: null };
+  }
+  const sdk = await import('@hashgraph/sdk');
+  const client = clientOf(sdk);
+  const tx = await new sdk.ContractExecuteTransaction()
+    .setContractId(sdk.ContractId.fromEvmAddress(0, 0, desk.marketAddress))
+    .setGas(400_000)
+    .setPayableAmount(sdk.Hbar.fromTinybars(tinybar))
+    .setFunction('stake', new sdk.ContractFunctionParameters().addUint256(Number(desk.marketId)).addBool(side === 'YES'))
+    .execute(client);
+  const id = tx.transactionId.toString();
+  return { id, dry: false, hashscan: hashscan(id) };
+}
+
+/** Schedule the Predera stake for the owner to sign. The agent key does not sign the inner call. */
+export async function scheduleStake(side: 'YES' | 'NO', tinybar: number): Promise<ChainWrite> {
+  const owner = process.env.HEDERA_OWNER_ACCOUNT ?? '';
+  if (desk.dry || !desk.marketAddress || !owner) {
+    return { id: `scheduled-${side.toLowerCase()}`, dry: true, hashscan: null };
+  }
+  const sdk = await import('@hashgraph/sdk');
+  const client = clientOf(sdk);
+  const inner = new sdk.ContractExecuteTransaction()
+    .setContractId(sdk.ContractId.fromEvmAddress(0, 0, desk.marketAddress))
+    .setGas(400_000)
+    .setPayableAmount(sdk.Hbar.fromTinybars(tinybar))
+    .setFunction('stake', new sdk.ContractFunctionParameters().addUint256(Number(desk.marketId)).addBool(side === 'YES'));
+  const tx = await new sdk.ScheduleCreateTransaction()
+    .setScheduledTransaction(inner)
+    .setPayerAccountId(sdk.AccountId.fromString(owner))
+    .setScheduleMemo(`tribe stake ${side}`)
+    .execute(client);
+  const id = tx.transactionId.toString();
+  return { id, dry: false, hashscan: hashscan(id) };
+}
+
+let railsTask: Promise<void> | null = null;
+
+/** Create the payment token and the decision topic once a Hedera key is set. Dry runs skip this. */
+export function ensureRails(): Promise<void> {
+  if (desk.dry || !desk.operatorId || !desk.operatorKey) return Promise.resolve();
+  if (desk.tokenId && desk.topicId) return Promise.resolve();
+  if (!railsTask) {
+    railsTask = createRails().catch((err) => {
+      railsTask = null;
+      throw err;
+    });
+  }
+  return railsTask;
+}
+
+async function createRails() {
+  const sdk = await import('@hashgraph/sdk');
+  const client = clientOf(sdk);
+  const key = sdk.PrivateKey.fromString(desk.operatorKey);
+  if (!desk.tokenId) {
+    const tx = await new sdk.TokenCreateTransaction()
+      .setTokenName('Tribe Pay')
+      .setTokenSymbol('TRIBE')
+      .setDecimals(0)
+      .setInitialSupply(1_000_000_000)
+      .setTreasuryAccountId(desk.operatorId)
+      .setAdminKey(key)
+      .setSupplyKey(key)
+      .execute(client);
+    const id = (await tx.getReceipt(client)).tokenId?.toString();
+    if (!id) throw new Error('Hedera did not return a token id');
+    putSetting('hederaTokenId', id);
+  }
+  if (!desk.topicId) {
+    const tx = await new sdk.TopicCreateTransaction()
+      .setTopicMemo('tribe decisions')
+      .setAdminKey(key)
+      .setSubmitKey(key)
+      .execute(client);
+    const id = (await tx.getReceipt(client)).topicId?.toString();
+    if (!id) throw new Error('Hedera did not return a topic id');
+    putSetting('hederaTopicId', id);
+  }
+  for (const role of ROLES) {
+    const rec = recordOf(role);
+    const next = { ...rec };
+    if (desk.tokenId && (!rec.asset || rec.asset === 'HBAR')) next.asset = desk.tokenId;
+    if (desk.topicId && !rec.hcsTopic) next.hcsTopic = desk.topicId;
+    if (next.asset !== rec.asset || next.hcsTopic !== rec.hcsTopic) saveFleet(role, next);
+  }
+}
+
+function clientOf(sdk: typeof import('@hashgraph/sdk')) {
+  const client = sdk.Client.forTestnet();
+  client.setOperator(desk.operatorId, desk.operatorKey);
+  return client;
+}
+
+/** Sign an HTS (or HBAR) transfer whose fee payer is the x402 facilitator. */
+export async function signExactTransfer(opts: { payTo: string; amount: string; asset: string; feePayer: string }): Promise<string> {
+  const sdk = await import('@hashgraph/sdk');
+  const client = clientOf(sdk);
+  const tx = new sdk.TransferTransaction();
+  tx.setTransactionId(sdk.TransactionId.generate(sdk.AccountId.fromString(opts.feePayer)));
+  if (!opts.asset || opts.asset === 'HBAR' || opts.asset === '0.0.0') {
+    tx.addHbarTransfer(desk.operatorId, sdk.Hbar.fromTinybars(-Number(opts.amount)));
+    tx.addHbarTransfer(opts.payTo, sdk.Hbar.fromTinybars(Number(opts.amount)));
+  } else {
+    const token = sdk.TokenId.fromString(opts.asset);
+    tx.addTokenTransfer(token, desk.operatorId, -Number(opts.amount));
+    tx.addTokenTransfer(token, opts.payTo, Number(opts.amount));
+  }
+  const frozen = await tx.freezeWith(client);
+  const signed = await frozen.sign(sdk.PrivateKey.fromString(desk.operatorKey));
+  return Buffer.from(signed.toBytes()).toString('base64');
+}

@@ -7,7 +7,10 @@ const API = process.env.TRIBE_API ?? process.env.BOTHQ_API ?? process.env.GROKBO
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { '@shared': fileURLToPath(new URL('../server/src', import.meta.url)) },
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@shared': fileURLToPath(new URL('../server/src', import.meta.url)),
+    },
   },
   server: {
     port: 5173,

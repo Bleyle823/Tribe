@@ -15,7 +15,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "types": ["vite/client"],
-    "paths": { "@shared/*": ["../server/src/*"] }
+    "paths": {
+      "@/*": ["./src/*"],
+      "@shared/*": ["../server/src/*"]
+    }
   },
   "include": ["src", "vite.config.ts"]
 }

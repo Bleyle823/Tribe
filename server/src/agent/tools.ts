@@ -326,6 +326,144 @@ export const TOOLS: ToolDef[] = [
       return { output: `Asked the user to connect ${info.name}. Stop here; you'll be told when it's connected.`, endTurn: true };
     },
   },
+  {
+    name: 'resolve_ens_agent',
+    description: 'Resolve an ENS agent name (such as doug.tribe.eth or researcher.tribe.eth) to the Hedera account, HCS-14 id, and x402 endpoint. Use this before paying another agent.',
+    parameters: obj({ name: { type: 'string', description: 'Full ENS name or desk role (researcher, scout, cfo).' } }, ['name']),
+    activity: 'working',
+    label: 'Resolving an ENS name',
+    impl: async (a, ctx) => {
+      const { resolveName } = await import('../desk/fleet.js');
+      const found = await resolveName(String(a.name ?? ''), ctx.userId);
+      if (!found) return { output: 'That name did not resolve.' };
+      return {
+        output: JSON.stringify({
+          name: found.name,
+          displayName: found.displayName,
+          botId: found.botId,
+          hederaAccount: found.hederaAccount,
+          hcs14: found.hcs14,
+          x402Url: found.x402Url,
+          asset: found.asset,
+          source: found.source,
+          consentOk: found.consentOk,
+        }),
+        summary: `Resolved ${found.name}`,
+      };
+    },
+  },
+  {
+    name: 'run_desk_decision',
+    description: 'Run the Hedera desk once: headline, Polymarket scout book, then stake, hold, or schedule. Call this only when you are the CFO desk role or the user asked for a desk decision.',
+    parameters: obj({
+      scenario: { type: 'string', enum: ['agree', 'disagree', 'overcap'], description: 'Demo scenario when the user is rehearsing; omit for the normal agree path.' },
+    }),
+    activity: 'on_its_computer',
+    label: 'Running the desk',
+    impl: async (a, ctx) => {
+      const row = getBotRow(ctx.botId);
+      if (!row || row.desk_role !== 'cfo') return { output: 'Only the bot assigned the CFO desk role can submit stakes.' };
+      const { decide } = await import('../desk/decide.js');
+      const scenario = a.scenario === 'disagree' || a.scenario === 'overcap' ? a.scenario : 'agree';
+      const d = await decide(scenario, ctx.userId);
+      return { output: JSON.stringify(d), summary: `Desk: ${d.action}` };
+    },
+  },
+  {
+    name: 'get_defi_positions',
+    description: 'Read Hedera and EVM balances, Polymarket open positions for the configured wallet, scout book, and recent desk/treasury activity for this user’s CFO accounts.',
+    parameters: obj({}),
+    activity: 'working',
+    label: 'Reading treasury positions',
+    impl: async (_a, ctx) => {
+      const { aggregatePositions } = await import('../treasury/read.js');
+      const data = await aggregatePositions(ctx.userId);
+      return { output: JSON.stringify(data), summary: 'Treasury positions loaded' };
+    },
+  },
+  {
+    name: 'get_prediction_context',
+    description: 'Pinned Polymarket condition, scout trader book, and latest desk decision (read-only).',
+    parameters: obj({}),
+    activity: 'working',
+    label: 'Reading prediction context',
+    impl: async (_a, ctx) => {
+      const { predictionContext } = await import('../treasury/read.js');
+      return { output: JSON.stringify(await predictionContext(ctx.userId)), summary: 'Prediction context' };
+    },
+  },
+  {
+    name: 'swap_on_hedera',
+    description: 'Swap on Hedera testnet (SaucerSwap router) with an explicit amountIn integer string. Only the CFO desk bot may execute. Never invent amountIn; use the user’s stated amount.',
+    parameters: obj({
+      tokenIn: { type: 'string', description: 'HBAR, 0.0.0, or allowlisted HTS token id.' },
+      tokenOut: { type: 'string' },
+      amountIn: { type: 'string', description: 'Integer smallest units (tinybar for HBAR).' },
+      slippageBps: { type: 'integer', description: 'Slippage in basis points, e.g. 50 for 0.5%.' },
+      reason: { type: 'string' },
+    }, ['tokenIn', 'tokenOut', 'amountIn', 'slippageBps', 'reason']),
+    activity: 'on_its_computer',
+    label: 'Swapping on Hedera',
+    impl: async (a, ctx) => {
+      const { isCfoBot } = await import('../treasury/accounts.js');
+      if (!isCfoBot(ctx.botId)) return { output: 'Only the CFO desk bot can swap on Hedera.' };
+      const { swapOnHedera } = await import('../treasury/hederaSwap.js');
+      const { SpendRefused } = await import('../treasury/execute.js');
+      try {
+        const out = await swapOnHedera({
+          userId: ctx.userId,
+          botId: ctx.botId,
+          tokenIn: String(a.tokenIn),
+          tokenOut: String(a.tokenOut),
+          amountIn: String(a.amountIn),
+          slippageBps: Number(a.slippageBps),
+          reason: String(a.reason ?? 'swap'),
+        });
+        return { output: JSON.stringify(out), summary: out.entry.dry ? 'Hedera swap quoted (dry)' : 'Hedera swap submitted' };
+      } catch (e) {
+        if (e instanceof SpendRefused) return { output: e.message };
+        throw e;
+      }
+    },
+  },
+  {
+    name: 'swap_on_evm',
+    description: 'Swap on the configured EVM testnet L2 with explicit amountIn (wei or token base units). Only the CFO desk bot may execute.',
+    parameters: obj({
+      tokenIn: { type: 'string', description: 'native, eth, or allowlisted 0x address.' },
+      tokenOut: { type: 'string' },
+      amountIn: { type: 'string' },
+      slippageBps: { type: 'integer' },
+      reason: { type: 'string' },
+    }, ['tokenIn', 'tokenOut', 'amountIn', 'slippageBps', 'reason']),
+    activity: 'on_its_computer',
+    label: 'Swapping on EVM',
+    impl: async (a, ctx) => {
+      const { isCfoBot, accountsForUser } = await import('../treasury/accounts.js');
+      if (!isCfoBot(ctx.botId)) return { output: 'Only the CFO desk bot can swap on EVM.' };
+      const { swapOnEvm } = await import('../treasury/evm.js');
+      const { SpendRefused } = await import('../treasury/execute.js');
+      const accts = accountsForUser(ctx.userId);
+      try {
+        const out = await swapOnEvm(
+          {
+            userId: ctx.userId,
+            botId: ctx.botId,
+            tokenIn: String(a.tokenIn),
+            tokenOut: String(a.tokenOut),
+            amountIn: String(a.amountIn),
+            slippageBps: Number(a.slippageBps),
+            reason: String(a.reason ?? 'swap'),
+          },
+          accts.evmAddress,
+        );
+        return { output: JSON.stringify(out), summary: out.entry.dry ? 'EVM swap quoted (dry)' : 'EVM swap submitted' };
+      } catch (e) {
+        if (e instanceof SpendRefused) return { output: e.message };
+        throw e;
+      }
+    },
+  },
 ];
 
 export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
