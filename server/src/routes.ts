@@ -21,6 +21,7 @@ import type { DeskRole, Toolkit } from './types.js';
 import { patchBotIdentity } from './desk/botFleet.js';
 import { ensureDeskAgentsForUser } from './desk/seedAgents.js';
 import { createBot, UserError } from './createBot.js';
+import { integrationsForBot } from './plugins/botIntegrations.js';
 
 export const api = new Hono<AuthVars>();
 
@@ -393,6 +394,13 @@ api.post('/bots/:id/cards/:seq/dismiss', (c) => {
 });
 
 // ---------- routines / tasks / memories ----------
+
+api.get('/bots/:id/integrations', async (c) => {
+  const b = ownBot(c.get('user').id, c.req.param('id'));
+  if (!b) return c.json({ error: 'not found' }, 404);
+  const integrations = await integrationsForBot(c.get('user').id, b.id);
+  return c.json({ integrations });
+});
 
 api.get('/bots/:id/routines', (c) => {
   const b = ownBot(c.get('user').id, c.req.param('id'));

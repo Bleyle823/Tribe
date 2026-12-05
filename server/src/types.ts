@@ -226,6 +226,17 @@ export interface Toolkit {
   managedAuth: boolean; noAuth: boolean; connected: boolean;
 }
 
+/** Plugin or connector shown for a bot in the details rail. */
+export interface BotIntegration {
+  id: string;
+  name: string;
+  kind: 'plugin' | 'composio' | 'builtin' | 'desk';
+  description?: string;
+  logo?: string;
+  badge?: string;
+  track?: string;
+}
+
 /** Server-sent events on GET /api/events */
 export type ServerEvent =
   | { type: 'hello'; serverTime: number }
