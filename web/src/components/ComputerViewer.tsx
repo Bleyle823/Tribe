@@ -96,8 +96,17 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
     (async () => {
       const { default: RFB } = await import('@novnc/novnc');
       if (disposed || !canvasRef.current) return;
-      const { screenWebSocketUrl } = await import('../lib/sessionAuth');
-      const url = screenWebSocketUrl(bot.id, mode);
+      const auth = await import('../lib/sessionAuth');
+      if (!auth.getSessionToken()) {
+        try {
+          const { api } = await import('../lib/api');
+          const { sessionToken } = await api.syncSession();
+          auth.setSessionToken(sessionToken);
+        } catch {
+          /* cookies may still authenticate the socket on loopback */
+        }
+      }
+      const url = auth.screenWebSocketUrl(bot.id, mode);
       rfb = new RFB(canvasRef.current, url, { shared: true });
       rfb.viewOnly = mode === 'watch';
       rfb.scaleViewport = true;

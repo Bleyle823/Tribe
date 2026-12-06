@@ -135,10 +135,25 @@ export function isTrustedPreviewOrigin(origin: string | undefined): boolean {
   if (!origin) return false;
   try {
     const host = new URL(origin).hostname.toLowerCase();
-    return host.endsWith('.cursorvm.com') || host === 'cursorvm.com' || host.endsWith('.cursor.com') || host === 'cursor.com';
+    return isTrustedPreviewHostname(host);
   } catch {
     return false;
   }
+}
+
+function isTrustedPreviewHostname(host: string): boolean {
+  return host.endsWith('.cursorvm.com') || host === 'cursorvm.com' || host.endsWith('.cursor.com') || host === 'cursor.com';
+}
+
+/** Cursor port-forward previews put the app on a `*.cursorvm.com` Host even when Origin is missing on the socket. */
+export function isTrustedPreviewHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return false;
+  return isTrustedPreviewHostname(hostHeader.split(':')[0].toLowerCase());
+}
+
+/** Browser may open the bot screen socket (VNC relay). */
+export function mayOpenScreenSocket(origin: string | undefined, fetchSite: string | undefined, host: string | undefined): boolean {
+  return isSameOriginRequest(origin, fetchSite) || isTrustedPreviewHost(host);
 }
 
 /**

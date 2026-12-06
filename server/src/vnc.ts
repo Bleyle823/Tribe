@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { db } from './db.js';
-import { isSameOriginRequest, sessionTokenFromParts, userFromToken } from './lib/auth.js';
+import { mayOpenScreenSocket, sessionTokenFromParts, userFromToken } from './lib/auth.js';
 import { vncAuthResponse } from './lib/des.js';
 import { orgo } from './orgo.js';
 import { readyScreen, screenFor } from './computer.js';
@@ -119,7 +119,7 @@ function msgLength(b: Buffer): number {
 }
 
 export function attachVncRelay(server: Server) {
-  const wss = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => (protocols.has('binary') ? 'binary' : false) });
+  const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -128,7 +128,11 @@ export function attachVncRelay(server: Server) {
     // A page on another site must not be able to open (and in control mode, drive) a bot's screen
     // with the user's cookie: browsers send Origin on every WebSocket handshake.
     const header = (h: string | string[] | undefined) => (Array.isArray(h) ? h[0] : h);
-    if (!isSameOriginRequest(header(req.headers.origin), header(req.headers['sec-fetch-site']))) {
+    const origin = header(req.headers.origin);
+    const fetchSite = header(req.headers['sec-fetch-site']);
+    const host = header(req.headers.host);
+    if (!mayOpenScreenSocket(origin, fetchSite, host)) {
+      console.warn('[vnc] screen socket refused', { origin, fetchSite, host });
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
       return;
@@ -141,6 +145,7 @@ export function attachVncRelay(server: Server) {
     const user = userFromToken(sess);
     const bot = user ? (db.prepare('SELECT * FROM bots WHERE id=? AND user_id=?').get(m[1], user.id) as any) : null;
     if (!user || !bot) {
+      console.warn('[vnc] screen socket unauthorized', { botId: m[1], hasSession: !!sess });
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
