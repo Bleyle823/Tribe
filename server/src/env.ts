@@ -112,7 +112,15 @@ export const env = {
   cursorHosted,
   /** The app is only reachable at a local address (development). Some conveniences are limited to this. */
   localOnly: isLoopbackUrl(appUrl),
-  xaiKey: req('XAI_API_KEY'),
+  xaiKey: (() => {
+    const k = process.env.XAI_API_KEY?.trim();
+    if (k) return k;
+    if (cursorHosted) {
+      console.warn('[env] XAI_API_KEY unset in Cursor hosting — x_search and xAI voice/STT are off until the secret is added.');
+      return '';
+    }
+    return req('XAI_API_KEY');
+  })(),
   xaiModel: process.env.XAI_MODEL ?? 'grok-4.7',
   composioKey: req('COMPOSIO_API_KEY'),
   orgoKey: secret('ORGO_API_KEY'),
