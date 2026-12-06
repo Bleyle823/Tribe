@@ -37,7 +37,7 @@ async function accountIdForEvm() {
   const res = await fetch(`${mirror}/accounts/${evm}`);
   if (!res.ok) return null;
   const body = await res.json();
-  return body.account ?? body.accounts?.[0]?.account ?? null;
+  return typeof body.account === 'string' ? body.account : body.accounts?.[0]?.account ?? null;
 }
 
 async function completeHollow(accountId) {
