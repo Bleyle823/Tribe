@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { ensParentFallback, loadEnsParent } from '../../lib/ensParent';
 import type { AvatarColor, AvatarShape, Bot, DeskRole } from '@shared/types';
 import { BotAvatar, PICKER_SHAPES } from '../../avatar/BotAvatar';
 import { api } from '../../lib/api';
@@ -22,6 +23,8 @@ export function CreateBotModal() {
   const [deskRole, setDeskRole] = useState<DeskRole>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ensParent, setEnsParent] = useState(ensParentFallback);
+  useEffect(() => { void loadEnsParent().then(setEnsParent); }, []);
   const close = useCallback(() => setModal(null), [setModal]);
   const canCreate = name.trim().length > 0 && !busy;
 
@@ -113,7 +116,11 @@ export function CreateBotModal() {
           <p className="create-modal__hint ens-label">
             <EnsMark size={14} title="ENS" />
             <span>
-              Subname becomes <code>{ensSubname.trim() ? `${ensSubname.trim().toLowerCase()}.tribe.eth` : 'name.tribe.eth'}</code> under ENS_PARENT.
+              Subname becomes{' '}
+              <code>
+                {ensSubname.trim() ? `${ensSubname.trim().toLowerCase()}.${ensParent}` : `name.${ensParent}`}
+              </code>{' '}
+              (ENS_PARENT on the server).
             </span>
           </p>
           <div className="mode-pick" role="radiogroup" aria-label="Bot type">

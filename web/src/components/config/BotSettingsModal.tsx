@@ -3,6 +3,7 @@ import type { AvatarColor, AvatarShape, Bot, DeskRole, Memory, Routine, Skill } 
 import { BotAvatar, BotAvatarFor, PICKER_SHAPES } from '../../avatar/BotAvatar';
 import { COLOR_ORDER, botVars, palette } from '../../lib/colors';
 import { configApi, type BotSettingsBundle } from '../../lib/configApi';
+import { ensParentFallback, loadEnsParent } from '../../lib/ensParent';
 import { useConfigUI, useVersion, type BotSettingsTab } from '../../configStore';
 import { useStore } from '../../store';
 import { Icon } from '../Icon';
@@ -109,7 +110,9 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const [picker, setPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  const [ensParent, setEnsParent] = useState(ensParentFallback);
   useEffect(() => { setDraft(draftOf(bot)); }, [bot.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadEnsParent().then(setEnsParent); }, []);
 
   const base = draftOf(bot);
   const changed = (Object.keys(draft) as (keyof Draft)[]).filter((k) => draft[k] !== base[k]);
@@ -178,7 +181,7 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
           <EnsMark size={18} title="ENS" />
           ENS and Hedera
         </div>
-        <Field label="ENS subname" htmlFor="cfg-ens" hint={draft.ensSubname.trim() ? `${draft.ensSubname.trim().toLowerCase()}.tribe.eth` : 'Shown on the desk and in resolve-and-pay. Parent name comes from ENS_PARENT.'}>
+        <Field label="ENS subname" htmlFor="cfg-ens" hint={draft.ensSubname.trim() ? `${draft.ensSubname.trim().toLowerCase()}.${ensParent}` : `Shown on the desk and in resolve-and-pay. Parent is ${ensParent} (ENS_PARENT).`}>
           <input id="cfg-ens" className="text-input" value={draft.ensSubname} placeholder="doug" onChange={(e) => put('ensSubname', e.target.value)} />
         </Field>
         <Field label="Hedera account" htmlFor="cfg-hedera">

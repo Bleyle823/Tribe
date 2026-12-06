@@ -25,6 +25,7 @@ import { sameOriginWrites } from './lib/auth.js';
 import { probeComposio } from './composio.js';
 import { initOrgoComputer } from './computer.js';
 import { resolveBoxData } from './paths.js';
+import { desk } from './desk/config.js';
 import { deskApi, x402Api } from './desk/routes.js';
 import './treasury/store.js';
 
@@ -48,7 +49,7 @@ app.use('*', async (c, next) => {
 });
 // Cookie-authenticated writes must come from the app's own pages (CSRF; see sameOriginWrites).
 app.use('/api/*', sameOriginWrites);
-app.get('/api/health', (c) => c.json({ ok: true, engine: 'hermes' }));
+app.get('/api/health', (c) => c.json({ ok: true, engine: 'hermes', ensParent: desk.parent }));
 // The app's tools for the agent engines (MCP).
 app.route('/mcp', mcpApi);
 app.route('/api/checkins', checkinsApi);

@@ -27,6 +27,14 @@ export function Web3IdentityCard({ bot, compact }: { bot: Bot; compact?: boolean
         <p className="web3-card__ens" title={bot.ensName}>
           <EnsMark size={22} title="ENS" />
           <span>{bot.ensName}</span>
+          <a
+            className="web3-card__link"
+            href={`https://sepolia.app/ens/name/${encodeURIComponent(bot.ensName)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Sepolia
+          </a>
         </p>
       ) : null}
       <dl className="web3-card__grid">

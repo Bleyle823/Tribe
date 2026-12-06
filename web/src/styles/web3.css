@@ -41,6 +41,14 @@
   margin: 0;
 }
 .web3-card__ens > span { min-width: 0; }
+.web3-card__link {
+  margin-left: auto;
+  font-size: 12px;
+  color: #93c5fd;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.web3-card__link:hover { text-decoration: underline; }
 .web3-card__empty .ens-mark { vertical-align: -3px; margin-right: 6px; }
 .web3-card__grid {
   display: grid;

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { desk } from './config.js';
 import { decide, type Scenario } from './decide.js';
+import { ensChainStatus } from '../ens/config.js';
 import { editRecord, publishToSepolia, resolveName, recordOf, teamAgents } from './fleet.js';
 import { recordForBotId } from './botFleet.js';
 import { buy, challenge } from './x402.js';
@@ -17,6 +18,8 @@ deskApi.use('*', requireUser);
 
 deskApi.get('/plugins', (c) => c.json({ plugins: listPlugins() }));
 
+deskApi.get('/ens/status', (c) => c.json(ensChainStatus()));
+
 deskApi.get('/state', (c) => {
   const user = c.get('user');
   const team = teamAgents(user.id);
@@ -24,6 +27,7 @@ deskApi.get('/state', (c) => {
   return c.json({
     dry: desk.dry,
     parent: desk.parent,
+    ens: ensChainStatus(),
     bots: listBots(user.id).map((b) => ({
       id: b.id,
       name: b.name,
@@ -79,7 +83,8 @@ deskApi.post('/fleet/:role', async (c) => {
   }
 });
 
-deskApi.post('/publish', async (c) => c.json(await publishToSepolia()));
+deskApi.post('/publish', async (c) => c.json(await publishToSepolia(c.get('user').id)));
+deskApi.post('/ens/publish', async (c) => c.json(await publishToSepolia(c.get('user').id)));
 
 deskApi.post('/hire', async (c) => {
   const user = c.get('user');

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { sessionAuthHeaders } from '../lib/sessionAuth';
 import { lsGet, lsSet } from '../lib/storage';
 import { useStore } from '../store';
 import type { OfficeAgent } from './Office3D';
@@ -62,9 +63,21 @@ type TreasuryEntry = {
   explorerUrl: string | null;
 };
 
+type EnsStatus = {
+  network: 'sepolia';
+  chainId: number;
+  parent: string;
+  ensLive: boolean;
+  canPublish: boolean;
+  canResolveOnChain: boolean;
+  blockers: string[];
+  explorerBase: string;
+};
+
 type DeskState = {
   dry: boolean;
   parent: string;
+  ens: EnsStatus;
   bots: BotIdentity[];
   agents: AgentState[];
   decisions: Decision[];
@@ -76,7 +89,11 @@ type DeskState = {
 const LS_OFFICE_3D = 'tribe-desk-office-3d';
 
 async function deskFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { credentials: 'include', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } });
+  const res = await fetch(path, {
+    credentials: 'include',
+    ...init,
+    headers: { ...sessionAuthHeaders(), 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error ?? res.statusText);
   return body as T;
@@ -95,6 +112,7 @@ export function DeskView() {
   const [hireName, setHireName] = useState('');
   const [resolved, setResolved] = useState<Record<string, string> | null>(null);
   const [hired, setHired] = useState<string | null>(null);
+  const [publishNote, setPublishNote] = useState<string | null>(null);
 
   const load = useCallback(() => {
     deskFetch<DeskState>('/api/desk/state').then(setState).catch((e: Error) => setError(e.message));
@@ -131,6 +149,21 @@ export function DeskView() {
     } catch (e) {
       setResolved(null);
       setError((e as Error).message);
+    }
+  };
+
+  const publishEns = async () => {
+    setBusy(true);
+    setError(null);
+    setPublishNote(null);
+    try {
+      const result = await deskFetch<{ published: boolean; reason: string; txs?: number }>('/api/desk/ens/publish', { method: 'POST', body: '{}' });
+      setPublishNote(result.reason);
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -190,8 +223,24 @@ export function DeskView() {
           </span>
           <span className="desk__chip">x402 · Launa</span>
           <span className={`desk__chip${state.treasuryDry ? ' is-dry' : ''}`}>Treasury {state.treasuryDry ? 'dry' : 'live'}</span>
+          <span className={`desk__chip${state.ens?.ensLive ? ' is-live' : ' is-dry'}`}>
+            ENS {state.ens?.ensLive ? 'Sepolia live' : 'off-chain fleet'}
+          </span>
+          {state.ens?.canPublish ? (
+            <button type="button" className="desk__chip desk__chip--btn" disabled={busy} onClick={publishEns}>
+              Publish agents to Sepolia
+            </button>
+          ) : null}
         </section>
       )}
+      {state?.ens?.blockers?.length && !state.ens.canPublish ? (
+        <p className="desk__hint">
+          ENS setup: {state.ens.blockers.join(' ')}
+          {' '}
+          <a href="https://docs.ens.domains/" target="_blank" rel="noreferrer">ENS docs</a>
+        </p>
+      ) : null}
+      {publishNote ? <p className="desk__hint" role="status">{publishNote}</p> : null}
       {error && <p className="desk__error">{error}</p>}
       <section className="desk__stage" id="desk-3d-office">
         {office ? (

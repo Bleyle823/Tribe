@@ -74,12 +74,25 @@ Desk logic (no model-chosen stake size): [`server/src/desk/decide.ts`](server/sr
 
 Details: [Configuration](#configuration) and [SECURITY.md](SECURITY.md).
 
-### ENS
+### ENS (Sepolia)
 
-- Subnames (`researcher`, `scout`, `cfo`, or per-bot subnames) under `ENS_PARENT`
-- Text records: Hedera account, HCS-14, x402/A2A/MCP URLs, payment token, consent accounts
-- **Fleet mode:** `GET /api/desk/resolve` (source `fleet`) until `ENS_LIVE=1` publishes on Sepolia via `POST /api/desk/publish`
-- UI uses the official **ENS mark** on ENS surfaces ([`web/public/ens-mark-blue.svg`](web/public/ens-mark-blue.svg))
+Tribe uses [ENS](https://docs.ens.domains/) text records on **Ethereum Sepolia** (chain id `11155111`) via [`@ensdomains/ensjs`](https://www.npmjs.com/package/@ensdomains/ensjs) and viem’s Universal Resolver for reads.
+
+- Subnames (`researcher`, `scout`, `cfo`, or per-bot subnames) under **`ENS_PARENT`** (default `tribe.eth`)
+- Text records: `description`, `url`/`endpoint`, `hedera-account`, `agent-id` (HCS-14), `x402-url`, `a2a`, `mcp`, `pay-asset`, `pay-chain`, `hcs-topic`, `accounts` (signed consent JSON)
+- **Off-chain fleet:** `GET /api/desk/resolve` returns source `fleet` until Sepolia has data
+- **Live:** set `ENS_LIVE=1`, then **Publish agents to Sepolia** on the Web3 desk or `POST /api/desk/ens/publish` (writes through your **Permissioned Resolver** `setText`)
+- **Status:** `GET /api/desk/ens/status` lists blockers (missing key, resolver, etc.)
+
+**What you must provide on Sepolia**
+
+1. A parent name you control (`ENS_PARENT`) registered/wrapped on Sepolia.
+2. **`ENS_RESOLVER`** — address of a [Permissioned Resolver](https://docs.ens.domains/) (or compatible contract) authorized to set text for your agent subnames.
+3. **`SEPOLIA_PRIVATE_KEY`** — wallet with Sepolia ETH for `setText` gas (and any registrar txs if you create subnames outside the app).
+4. **`SERVER_URL`** — public HTTPS API URL so x402/A2A/MCP text records point at live endpoints.
+5. Subnames must **exist in ENS** (or resolve) before `setText` succeeds; Tribe does not register parent names for you.
+
+UI uses the official **ENS mark** on ENS surfaces ([`web/public/ens-mark-blue.svg`](web/public/ens-mark-blue.svg))
 
 Each bot can get an ENS subname, Hedera account, and desk role in **Bot settings** or **Create New Bot**. Assign three bots to researcher/scout/cFO roles to run the pipeline; Doug (or any bot) can still be hired by ENS name.
 

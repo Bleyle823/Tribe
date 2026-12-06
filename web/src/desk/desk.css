@@ -50,6 +50,14 @@
   padding: 8px 12px;
 }
 .desk__agents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.desk__chip--btn {
+  cursor: pointer;
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.4);
+  color: #93c5fd;
+  font: inherit;
+}
+.desk__chip--btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .desk__chip--ens { gap: 6px; }
 .desk__chip--ens .ens-label { font-size: 13px; }
 .desk__ens-line { display: inline-flex; align-items: center; gap: 6px; }
