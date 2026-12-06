@@ -15,6 +15,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    host: true,
+    allowedHosts: ['.cursorvm.com', '.cursor.com', 'localhost', '127.0.0.1'],
     proxy: {
       '/api': { target: API, changeOrigin: false, ws: true },
     },
