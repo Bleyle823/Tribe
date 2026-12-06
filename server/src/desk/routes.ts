@@ -12,7 +12,7 @@ import { listTreasury } from '../treasury/store.js';
 import { treasury } from '../treasury/config.js';
 import type { Role } from './config.js';
 import { requireUser, type AuthVars } from '../lib/auth.js';
-import { listBots } from '../store.js';
+import { listBots, listBotsWithEns } from '../store.js';
 import { listPlugins } from '../plugins/registry.js';
 
 export const deskApi = new Hono<AuthVars>();
@@ -40,7 +40,7 @@ deskApi.get('/state', async (c) => {
     ensLive: desk.ensLive,
     parent: desk.parent,
     ens: await ensChainStatus(),
-    bots: listBots(user.id).map((b) => ({
+    bots: (await listBotsWithEns(user.id)).map((b) => ({
       id: b.id,
       name: b.name,
       label: b.label,
@@ -49,6 +49,7 @@ deskApi.get('/state', async (c) => {
       hederaAccount: b.hederaAccount,
       deskRole: b.deskRole,
       hcs14: b.hcs14,
+      onSepolia: b.onSepolia,
       avatarShape: b.avatarShape,
       avatarColor: b.avatarColor,
       mcpUrl: b.mcpUrl,

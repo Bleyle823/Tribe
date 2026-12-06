@@ -27,6 +27,7 @@ export function Web3IdentityCard({ bot, compact }: { bot: Bot; compact?: boolean
       {bot.ensName ? (
         <p className="web3-card__ens">
           <EnsNameLink name={bot.ensName} markSize={22} className="web3-card__ens-link" />
+          {bot.onSepolia ? <span className="web3-card__ens-badge">Live on Sepolia</span> : null}
         </p>
       ) : null}
       <ServiceEndpointLinks mcpUrl={bot.mcpUrl} a2aUrl={bot.a2aUrl} x402Url={bot.x402Url} endpoint={bot.endpoint} />

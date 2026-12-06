@@ -149,6 +149,11 @@ export function consentOkForRecord(record: AgentRecord): boolean {
 }
 
 /** Desk pipeline bots should use role as subname under ENS_PARENT when none was set yet. */
+export function ensureEnsSubnamesForAllUsers() {
+  const ids = (db.prepare('SELECT id FROM users').all() as { id: string }[]).map((r) => r.id);
+  for (const id of ids) ensureEnsSubnamesForUser(id);
+}
+
 export function ensureEnsSubnamesForUser(userId: string) {
   const rows = db.prepare(
     `SELECT id, desk_role, ens_subname FROM bots WHERE user_id=? AND COALESCE(desk_role,'')<>'' AND COALESCE(hidden,0)=0`,

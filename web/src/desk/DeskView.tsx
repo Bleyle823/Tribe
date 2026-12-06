@@ -36,6 +36,7 @@ type BotIdentity = {
   hederaAccount: string;
   deskRole: string;
   hcs14: string;
+  onSepolia?: boolean;
   mcpUrl?: string;
   a2aUrl?: string;
   x402Url?: string;
@@ -335,6 +336,7 @@ export function DeskView() {
                 {b.ensName ? (
                   <span className="desk__ens-line">
                     <EnsNameLink name={b.ensName} markSize={14} className="desk__ens-link" />
+                    {b.onSepolia ? <span className="desk__badge">Sepolia</span> : null}
                   </span>
                 ) : (
                   <span className="desk__ens-line desk__ens-line--muted">

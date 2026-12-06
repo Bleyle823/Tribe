@@ -40,6 +40,8 @@ export interface Bot {
   createdAt: number;
   ensSubname: string;
   ensName: string;
+  /** True when ENS_LIVE resolves this name on Sepolia with agent text records. */
+  onSepolia?: boolean;
   hederaAccount: string;
   deskRole: DeskRole;
   hcs14: string;

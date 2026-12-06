@@ -47,6 +47,8 @@
 .bot-row__name, .bot-row__preview { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bot-row__name { font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.14px; color: var(--color-ink); }
 .bot-row__preview { font-size: 13px; line-height: 18px; letter-spacing: 0.195px; color: var(--color-text-secondary); }
+.bot-row__ens { font-size: 11px; max-width: 100%; color: #8ab4ff; }
+.bot-row__ens > span { overflow: hidden; text-overflow: ellipsis; }
 .bot-rail-item { display: flex; align-items: center; justify-content: center; height: 54px; border-radius: 12px; }
 .bot-rail-item:hover { background: var(--color-bg-hover); }
 .bot-rail-item.is-selected { background: var(--color-bg-active); }

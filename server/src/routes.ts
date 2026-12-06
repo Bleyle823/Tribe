@@ -264,7 +264,13 @@ const ownBot = (userId: string, id: string) => {
   return b && b.user_id === userId ? b : null;
 };
 
-api.get('/bots', (c) => c.json({ bots: listBots(c.get('user').id), live: allLive(c.get('user').id) }));
+api.get('/bots', async (c) => {
+  const userId = c.get('user').id;
+  const { listBotsWithEns } = await import('./store.js');
+  const { ensureEnsSubnamesForUser } = await import('./desk/botFleet.js');
+  ensureEnsSubnamesForUser(userId);
+  return c.json({ bots: await listBotsWithEns(userId), live: allLive(userId) });
+});
 
 api.post('/bots', async (c) => {
   const body = await c.req.json();

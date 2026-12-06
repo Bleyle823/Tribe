@@ -10,6 +10,7 @@ import { displayName, useStore } from '../store';
 import { api } from '../lib/api';
 import { Icon } from './Icon';
 import { Menu } from './Menu';
+import { EnsNameLink } from './EnsMark';
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -33,6 +34,15 @@ const BotRow = memo(function BotRow({ bot, selected, running, awaiting, onSelect
       </span>
       <span className="bot-row__text">
         <span className="bot-row__name">{displayName(bot)}</span>
+        {bot.ensName ? (
+          <EnsNameLink
+            name={bot.ensName}
+            className="bot-row__ens"
+            markSize={11}
+            onClick={(e) => e.stopPropagation()}
+            title={bot.onSepolia ? `${bot.ensName} on Sepolia` : bot.ensName}
+          />
+        ) : null}
         <span className="bot-row__preview">{previewFor(bot, running, awaiting)}</span>
       </span>
     </button>

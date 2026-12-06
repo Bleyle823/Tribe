@@ -68,8 +68,7 @@ export function ensureDeskAgentsForUser(userId: string): void {
         instructions: m.instructions,
         avatarShape: m.avatarShape,
         avatarColor: m.avatarColor,
-        // Shared dev DBs may already have researcher/scout/cfo ENS names from another account.
-        ensSubname: env.localOnly && !process.env.ENS_PARENT?.trim() ? '' : m.ensSubname,
+        ensSubname: m.ensSubname,
         hederaAccount,
         deskRole: role,
         mode: 'teammate',

@@ -1,7 +1,9 @@
 import { db, now } from './db.js';
 import { hub } from './lib/hub.js';
 import type { Bot, DeskRole, LiveState, Row, RowBody, RowKind, Routine, Task } from './types.js';
-import { buildRecordFromBot, fullEnsName, identityFieldsFromRow } from './desk/botFleet.js';
+import { buildRecordFromBot, ensureEnsSubnamesForUser, fullEnsName, identityFieldsFromRow } from './desk/botFleet.js';
+import { desk } from './desk/config.js';
+import { readAgentTexts } from './ens/sepolia.js';
 import { Cron } from 'croner';
 
 // ---------- bots ----------
@@ -57,6 +59,23 @@ export const getBot = (id: string) => {
 };
 export const listBots = (userId: string) =>
   (db.prepare('SELECT * FROM bots WHERE user_id=? AND COALESCE(hidden,0)=0 ORDER BY is_primary DESC, created_at ASC').all(userId) as any[]).map(toBot);
+
+/** Backfill desk-role ENS labels and attach Sepolia resolution flags when ENS_LIVE=1. */
+export async function listBotsWithEns(userId: string): Promise<Bot[]> {
+  ensureEnsSubnamesForUser(userId);
+  const bots = listBots(userId);
+  if (!desk.ensLive) return bots.map((b) => ({ ...b, onSepolia: false }));
+  const out: Bot[] = [];
+  for (const b of bots) {
+    if (!b.ensName) {
+      out.push({ ...b, onSepolia: false });
+      continue;
+    }
+    const chain = await readAgentTexts(b.ensName);
+    out.push({ ...b, onSepolia: !!(chain?.hederaAccount) });
+  }
+  return out;
+}
 
 export function emitBot(botId: string) {
   const r = getBotRow(botId);

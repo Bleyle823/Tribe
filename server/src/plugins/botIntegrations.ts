@@ -1,3 +1,4 @@
+import { fullEnsName } from '../desk/botFleet.js';
 import { getBotRow } from '../store.js';
 import { catalog, connectedToolkits } from '../composio.js';
 import { isCfoBot } from '../treasury/accounts.js';
@@ -34,7 +35,7 @@ export async function integrationsForBot(userId: string, botId: string): Promise
       id: 'ens',
       name: 'ENS',
       kind: 'desk',
-      description: row.ens_subname ? `${row.ens_subname}.tribe.eth` : 'Agent identity',
+      description: row.ens_subname ? fullEnsName(row.ens_subname) : 'Agent identity on Sepolia',
       logo: '/ens-mark-blue.svg',
     });
   }

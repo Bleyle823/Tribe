@@ -20,6 +20,7 @@ import { configApi } from './routes-config.js';
 import { startIdleWatcher } from './idle.js';
 import { mcpApi } from './mcp.js';
 import { initEngines } from './engine.js';
+import { ensureEnsSubnamesForAllUsers } from './desk/botFleet.js';
 import { ensureDeskAgentsForAllUsers } from './desk/seedAgents.js';
 import { sameOriginWrites } from './lib/auth.js';
 import { probeComposio } from './composio.js';
@@ -80,3 +81,4 @@ resolveBoxData().catch((e) => console.warn('[tribe] could not check the computer
 void probeComposio();
 initEngines();
 ensureDeskAgentsForAllUsers();
+ensureEnsSubnamesForAllUsers();

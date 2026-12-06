@@ -2,7 +2,7 @@
 export function ensExplorerNameUrl(name: string): string {
   const norm = name.trim().toLowerCase().replace(/\.$/, '');
   if (!norm) return 'https://app.ens.domains/';
-  return `https://sepolia.app.ens.domains/${norm}`;
+  return `https://sepolia.app/ens/name/${encodeURIComponent(norm)}`;
 }
 
 export function hashscanAccountUrl(accountId: string): string {

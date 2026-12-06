@@ -34,6 +34,15 @@
   font-size: 1.05rem;
   font-weight: 600;
 }
+.web3-card__ens-badge {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #a5b4fc;
+  opacity: 0.9;
+}
 .ens-label {
   display: inline-flex;
   align-items: center;
