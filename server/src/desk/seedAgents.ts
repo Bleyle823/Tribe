@@ -1,6 +1,6 @@
 import { db } from '../db.js';
 import { createBot } from '../createBot.js';
-import { compatEnv } from '../env.js';
+import { compatEnv, env } from '../env.js';
 import { ROLES, type Role } from './config.js';
 import { accountFor } from './identity.js';
 import { botByDeskRole } from './botFleet.js';
@@ -68,7 +68,8 @@ export function ensureDeskAgentsForUser(userId: string): void {
         instructions: m.instructions,
         avatarShape: m.avatarShape,
         avatarColor: m.avatarColor,
-        ensSubname: m.ensSubname,
+        // Shared dev DBs may already have researcher/scout/cfo ENS names from another account.
+        ensSubname: env.localOnly ? '' : m.ensSubname,
         hederaAccount,
         deskRole: role,
         mode: 'teammate',

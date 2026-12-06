@@ -16,7 +16,16 @@ function hashPick<T>(id: string, list: T[]): T {
   return list[h % list.length];
 }
 
-const agentCount = () => (db.prepare("SELECT COUNT(*) n FROM bots WHERE COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0").get() as any).n as number;
+const agentCountAll = () =>
+  (db.prepare("SELECT COUNT(*) n FROM bots WHERE COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0").get() as any).n as number;
+
+/** On a shared dev instance each account gets its own roster; in production the Orgo computer caps bots for everyone. */
+const agentCountForCapacity = (userId: string) => {
+  if (!env.localOnly) return agentCountAll();
+  return (
+    db.prepare("SELECT COUNT(*) n FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0").get(userId) as any
+  ).n as number;
+};
 
 /** Thrown for things the user can fix; the message is shown to them. */
 export class UserError extends Error {}
@@ -35,7 +44,7 @@ export function createBot(userId: string, b: {
   deskRole?: string;
   skipCapacityCheck?: boolean;
 }) {
-  if (!b.skipCapacityCheck && agentCount() >= env.maxBots) {
+  if (!b.skipCapacityCheck && agentCountForCapacity(userId) >= env.maxBots) {
     throw new UserError(`The team is full: the computer has room for ${env.maxBots} bots. Remove one to add another.`);
   }
   const id = newId('bot');

@@ -43,10 +43,28 @@ function maySignIn(email: string, owner: boolean): boolean {
   return env.localOnly;
 }
 
+function ensurePrimaryBot(userId: string) {
+  const row = db.prepare('SELECT id FROM bots WHERE user_id=? AND is_primary=1 LIMIT 1').get(userId) as { id: string } | undefined;
+  if (row) return;
+  try {
+    createBot(userId, {
+      name: env.primaryBotName,
+      label: env.primaryBotLabel,
+      description: 'Your main point of contact. Checks in proactively and coordinates work with your other Bots.',
+      avatarShape: 'blob',
+      avatarColor: 'black',
+      isPrimary: true,
+    });
+  } catch (e: any) {
+    console.warn(`[auth] could not create primary bot for ${userId}: ${e?.message ?? e}`);
+  }
+}
+
 function findOrCreateUser(email: string, name?: string, opts: { owner?: boolean } = {}) {
   const existing = db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email) as any;
   if (!maySignIn(email, !!opts.owner)) throw new UserError('This account is not allowed to sign in here.');
   if (existing) {
+    ensurePrimaryBot(existing.id as string);
     ensureDeskAgentsForUser(existing.id as string);
     return { id: existing.id as string, isNew: false };
   }
