@@ -3434,6 +3434,7 @@ export function RetroOffice3D({
       try {
         const response = await fetch("/api/office/voice/reply", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             text,

@@ -616,3 +616,4 @@ api.delete('/policies/:tool', (c) => {
 });
 
 api.route('/voice', voiceApi);
+api.route('/office/voice', voiceApi);

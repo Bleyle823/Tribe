@@ -22,6 +22,6 @@ export type PluginManifest = {
   description: string;
   /** Env var that must be `1` or non-empty to enable; empty = always try register. */
   enableEnv?: string;
-  track?: 'uniswap' | 'hedera' | 'both';
+  track?: 'uniswap' | 'hedera' | 'runway' | 'both';
   tools: PluginToolDef[];
 };

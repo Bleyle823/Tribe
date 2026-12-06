@@ -127,6 +127,14 @@ await step('connect apps modal lists Gmail', async () => {
 
 await step('voice: session secret + realtime greeting audio', async () => {
   const sess = await (await api('/api/voice/session', { method: 'POST', body: JSON.stringify({ botId }) })).json();
+  if (sess.provider === 'runway') {
+    const turn = await (await api('/api/voice/turn', { method: 'POST', body: JSON.stringify({ botId, callId: sess.callId, text: '__greet__' }) })).json();
+    if (!turn.audioBase64 || turn.audioBase64.length < 500) throw new Error('runway turn: ' + JSON.stringify(turn).slice(0, 200));
+    await api('/api/voice/end', { method: 'POST', body: JSON.stringify({ botId, callId: sess.callId, transcript: [], reason: 'e2e' }) });
+    console.log(`   runway voice greet bytes(b64)=${turn.audioBase64.length}`);
+    await page.getByText('Start voice chat').first().waitFor({ timeout: 10000 });
+    return;
+  }
   if (!sess.clientSecret) throw new Error('no client secret: ' + JSON.stringify(sess).slice(0, 200));
   const { default: WebSocket } = await import('ws');
   const audioChunks = await new Promise((resolve, reject) => {

@@ -121,7 +121,7 @@ export function assignEngine(botId: string): EngineKind {
 /** Model credentials a managed agent may inherit from the primary agent. Never messaging tokens. */
 const SHARED_ENV = [
   'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN',
-  'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENROUTER_API_KEY', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'NOUS_API_KEY',
+  'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENROUTER_API_KEY', 'RUNWAYML_API_SECRET', 'RUNWAY_API_KEY', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'NOUS_API_KEY',
   'FIRECRAWL_API_KEY', 'TAVILY_API_KEY', 'EXA_API_KEY', 'PARALLEL_API_KEY',
 ];
 
@@ -180,7 +180,7 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
     }
   }
 
-  const cwd = env.localBox ? `${libraryRoot()}/${botId}` : path.join(home, 'workspace');
+  const cwd = path.resolve(env.localBox ? `${libraryRoot()}/${botId}` : path.join(home, 'workspace'));
   fs.mkdirSync(cwd, { recursive: true });
 
   const cfgFile = path.join(home, 'config.yaml');
@@ -194,11 +194,20 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
   cfg.platform_toolsets = { ...(cfg.platform_toolsets ?? {}), api_server: ['hermes-api-server', ...(display ? ['computer_use'] : [])] };
   cfg.terminal = { ...(cfg.terminal ?? {}), cwd };
   if (cdp) cfg.browser = { ...(cfg.browser ?? {}), cdp_url: cdp };
-  cfg.mcp_servers = {
+  const mcp: Record<string, any> = {
     ...(cfg.mcp_servers ?? {}),
     ...extraMcpServers(),
     tribe: { url: `${env.mcpBaseUrl}/mcp/${botId}`, headers: { Authorization: `Bearer ${mcpToken(botId)}` }, timeout: 1800, connect_timeout: 30 },
   };
+  if (env.runwayDevMcpUrl && env.runwayApiSecret) {
+    mcp.runway_dev = { url: env.runwayDevMcpUrl, timeout: 1800, connect_timeout: 60 };
+  }
+  cfg.mcp_servers = mcp;
+  if (env.hermesDefaultProvider && env.hermesDefaultModel) {
+    cfg.model = { provider: env.hermesDefaultProvider, default: env.hermesDefaultModel };
+    cfg.fallback_providers = [];
+    delete cfg.fallback_model;
+  }
   writePrivate(cfgFile, YAML.stringify(cfg));
 
   if (!fs.existsSync(path.join(home, 'SOUL.md'))) fs.writeFileSync(path.join(home, 'SOUL.md'), soul(b));
@@ -217,7 +226,13 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
   const vars: Record<string, string> = { ...mine };
   for (const k of SHARED_ENV) {
     const v = primaryEnv[k] ?? process.env[k];
-    if (v && !vars[k]) vars[k] = v;
+    if (!v) continue;
+    // Tribe .env is source of truth for shared keys (so API key rotation updates every gateway).
+    if (k === 'OPENROUTER_API_KEY' && process.env[k]) vars[k] = process.env[k]!;
+    else if (k === 'RUNWAYML_API_SECRET' || k === 'RUNWAY_API_KEY') {
+      const rw = process.env.RUNWAYML_API_SECRET ?? process.env.RUNWAY_API_KEY;
+      if (rw) vars.RUNWAYML_API_SECRET = rw;
+    } else if (!vars[k]) vars[k] = v;
   }
   Object.assign(vars, { API_SERVER_ENABLED: 'true', API_SERVER_KEY: key, API_SERVER_PORT: String(b.engine_port), API_SERVER_HOST: '127.0.0.1' });
   if (cdp) vars.BROWSER_CDP_URL = cdp; else delete vars.BROWSER_CDP_URL;
@@ -314,28 +329,36 @@ async function startGateway(botId: string): Promise<void> {
   if (gatewayPid(home)) await stopGateway(botId);
 
   const log = fs.openSync(path.join(home, 'logs', 'gateway.out.log'), 'a');
+  const homeEnv = readDotenv(path.join(home, '.env'));
+  const gwEnv: Record<string, string> = {
+    PATH: process.env.PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    HOME: process.env.HOME ?? '/root',
+    USER: process.env.USER ?? 'root',
+    LANG: process.env.LANG ?? 'C.UTF-8',
+    HERMES_HOME: home,
+    HERMES_PROFILE: botId,
+    HERMES_GATEWAY_LOCK_DIR: path.join(home, 'locks'),
+    // Hermes' browser tool talks to a helper process it finds under this folder. With the default
+    // (one folder per HOME) every agent on the computer would end up driving the same browser.
+    BH_HOME: path.join(home, 'browser-harness'),
+    ...(display ? { DISPLAY: display } : {}),
+  };
+  for (const [k, v] of Object.entries(homeEnv)) {
+    if (v) gwEnv[k] = v;
+  }
   const child = spawn(env.hermesBin, ['gateway', 'run', '--no-supervise'], {
     cwd: home,
     detached: true,
     stdio: ['ignore', log, log],
-    // Only what the agent needs. None of this server's secrets, and nothing of the primary agent's messaging.
-    env: {
-      PATH: process.env.PATH ?? '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-      HOME: process.env.HOME ?? '/root',
-      USER: process.env.USER ?? 'root',
-      LANG: process.env.LANG ?? 'C.UTF-8',
-      HERMES_HOME: home,
-      HERMES_GATEWAY_LOCK_DIR: path.join(home, 'locks'),
-      // Hermes' browser tool talks to a helper process it finds under this folder. With the default
-      // (one folder per HOME) every agent on the computer would end up driving the same browser.
-      BH_HOME: path.join(home, 'browser-harness'),
-      ...(display ? { DISPLAY: display } : {}),
-    },
+    env: gwEnv,
   });
   fs.closeSync(log);
   let exited: string | null = null;
   child.once('error', (e) => { exited = `could not run ${env.hermesBin}: ${e.message}`; });
-  child.once('exit', (code) => { exited = `the agent stopped while starting (exit ${code}). See ${path.join(home, 'logs', 'gateway.out.log')}`; });
+  // `gateway run --no-supervise` daemonizes and the parent exits 0 once the child is up.
+  child.once('exit', (code) => {
+    if (code !== 0) exited = `the agent stopped while starting (exit ${code}). See ${path.join(home, 'logs', 'gateway.out.log')}`;
+  });
   child.unref();
 
   for (let i = 0; i < 90; i++) {
@@ -458,7 +481,15 @@ export function initEngines() {
   }
   const bots = db.prepare("SELECT id, is_primary FROM bots WHERE engine IS NULL AND COALESCE(kind,'agent') <> 'room' AND COALESCE(hidden,0)=0 ORDER BY is_primary DESC, created_at ASC").all() as any[];
   for (const b of bots) assignEngine(b.id);
-  for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed'").all() as any[]) provisionEngine(b.id);
+  void (async () => {
+    for (const b of db.prepare("SELECT id FROM bots WHERE engine='managed'").all() as any[]) {
+      try {
+        await ensureManaged(b.id);
+      } catch (e: any) {
+        console.warn(`[engine] ${b.id}: ${e?.message ?? e}`);
+      }
+    }
+  })();
 }
 
 // ---------- what the settings panel shows ----------

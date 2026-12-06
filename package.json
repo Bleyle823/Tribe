@@ -12,7 +12,9 @@
     "verify:composio": "node --env-file=.env scripts/verify-composio.mjs",
     "verify:uniswap": "node --import tsx --env-file=.env scripts/verify-uniswap.mjs",
     "verify:uniswap:e2e": "node --import tsx --env-file=.env scripts/verify-uniswap-e2e.mjs",
-    "test:uniswap": "node --import tsx tests/uniswap.mjs"
+    "test:uniswap": "node --import tsx tests/uniswap.mjs",
+    "verify:openrouter": "node --env-file=.env scripts/verify-openrouter-chat.mjs",
+    "verify:runway": "npm run build -w server && node --env-file=.env scripts/verify-runway-speech.mjs"
   },
   "engines": { "node": ">=22" }
 }

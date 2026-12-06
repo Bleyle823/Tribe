@@ -1,6 +1,7 @@
 import type { PluginManifest, PluginToolDef } from './types.js';
 import { listMarkets, marketById, marketHistory, marketPrices } from './providers/polymarket-api.js';
 import { quoteUniswapSwap, swapViaUniswap, uniswapPluginEnabled } from './providers/uniswap-trading.js';
+import { agentGenerateSpeech, runwayPluginEnabled } from './providers/runway-speech.js';
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({
   type: 'object',
@@ -144,7 +145,39 @@ const uniswapManifest: PluginManifest = {
   ],
 };
 
-const MANIFESTS: PluginManifest[] = [polymarketManifest, uniswapManifest];
+const runwayManifest: PluginManifest = {
+  id: 'runway',
+  name: 'Runway speech',
+  version: '1.0.0',
+  description: 'Text-to-speech via Runway Dev API (eleven_v4). Complements Runway Dev MCP on Hermes gateways.',
+  enableEnv: 'TRIBE_PLUGIN_RUNWAY',
+  track: 'runway',
+  tools: [
+    {
+      name: 'runway_generate_speech',
+      description: 'Synthesize spoken audio from text using Runway text_to_speech (preset voices). Returns base64 MP3 when small enough.',
+      parameters: obj({
+        text: { type: 'string' },
+        voice: { type: 'string', description: 'Runway preset name, e.g. Maya or luna-mapped preset.' },
+        speed: { type: 'number' },
+        language: { type: 'string', description: 'ISO language code or auto.' },
+      }, ['text']),
+      activity: 'working',
+      label: 'Runway speech',
+      impl: async (a) => {
+        const r = await agentGenerateSpeech({
+          text: String(a.text),
+          voice: a.voice ? String(a.voice) : undefined,
+          speed: a.speed != null ? Number(a.speed) : undefined,
+          language: a.language ? String(a.language) : undefined,
+        });
+        return { output: JSON.stringify(r), summary: `Runway speech (${r.bytes} bytes)` };
+      },
+    },
+  ],
+};
+
+const MANIFESTS: PluginManifest[] = [polymarketManifest, uniswapManifest, runwayManifest];
 
 function envEnabled(m: PluginManifest): boolean {
   if (m.id === 'polymarket') {
@@ -153,6 +186,10 @@ function envEnabled(m: PluginManifest): boolean {
   if (m.id === 'uniswap') {
     if (process.env.TRIBE_PLUGIN_UNISWAP === '0') return false;
     return uniswapPluginEnabled() || process.env.TRIBE_PLUGIN_UNISWAP === '1';
+  }
+  if (m.id === 'runway') {
+    if (process.env.TRIBE_PLUGIN_RUNWAY === '0') return false;
+    return runwayPluginEnabled() || process.env.TRIBE_PLUGIN_RUNWAY === '1';
   }
   const key = m.enableEnv;
   if (!key) return true;

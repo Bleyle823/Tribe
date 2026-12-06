@@ -1,7 +1,18 @@
 import type { VoiceOption } from '@shared/types';
 import { sessionAuthHeaders } from '../lib/sessionAuth';
 
-export interface VoiceSession {
+export interface RunwayVoiceSession {
+  provider: 'runway';
+  callId: string;
+  sampleRate: number;
+  instructions: string;
+  voice: string;
+  speed: number;
+  language: string;
+}
+
+export interface XaiVoiceSession {
+  provider: 'xai';
   callId: string;
   clientSecret: string;
   expiresAt: number;
@@ -14,6 +25,16 @@ export interface VoiceSession {
   language: string;
   tools: unknown[];
   session: Record<string, unknown>;
+}
+
+export type VoiceSession = RunwayVoiceSession | XaiVoiceSession;
+
+export interface VoiceTurnResult {
+  assistantText: string;
+  audioBase64: string;
+  audioFormat: string;
+  endCall: boolean;
+  handOffRequest?: string;
 }
 
 export interface VoiceOptions { voices: VoiceOption[]; languages: { code: string; name: string }[]; speeds: number[] }
@@ -41,6 +62,7 @@ export const voiceApi = {
     return r.json() as Promise<VoiceOptions>;
   }).catch((e) => { optionsPromise = null; throw e; })),
   session: (botId: string) => post<VoiceSession>('/session', { botId }),
+  turn: (botId: string, callId: string, text: string) => post<VoiceTurnResult>('/turn', { botId, callId, text }),
   tool: (botId: string, callId: string, name: string, args: unknown) => post<{ output: string; taskSeq?: number }>('/tool', { botId, callId, name, args }),
   end: (botId: string, callId: string, transcript: { role: 'user' | 'assistant'; text: string }[], error?: string) => post<{ ok: true }>('/end', { botId, callId, transcript, error }),
   /** Best-effort end on tab close. */

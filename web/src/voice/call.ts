@@ -48,7 +48,10 @@ export function startCall(botId: string) {
   void current.start();
 }
 
-export function endCall() { current?.end(); }
+export function endCall() {
+  void import('./call-runway').then((m) => m.endRunwayCall());
+  current?.end();
+}
 export function toggleMute() { current?.setMuted(!useVoice.getState().muted); }
 export function callLevels(): { out: number; mic: number } {
   return current && !current.ended ? { out: current.player.level(), mic: current.micLevel() } : { out: 0, mic: 0 };
@@ -109,14 +112,22 @@ class VoiceCall {
       await this.mic.start();
       this.sess = await voiceApi.session(this.botId);
       if (this.ended) { void voiceApi.end(this.botId, this.sess.callId, [], 'Cancelled'); return; }
+      if (this.sess.provider === 'runway') {
+        this.mic?.stop();
+        stream.getTracks().forEach((t) => t.stop());
+        const { startRunwayCall } = await import('./call-runway');
+        startRunwayCall(this.botId, this.sess);
+        this.ended = true;
+        return;
+      }
       setV({ callId: this.sess.callId });
-      this.connect(this.sess);
+      this.connect(this.sess as import('./api').XaiVoiceSession);
     } catch (e) {
       this.end((e as Error).message || 'Could not start the call');
     }
   }
 
-  private connect(sess: VoiceSession) {
+  private connect(sess: import('./api').XaiVoiceSession) {
     const ws = new WebSocket(sess.websocketUrl, [`xai-client-secret.${sess.clientSecret}`]);
     this.ws = ws;
     this.connectTimer = setTimeout(() => { if (!this.ready) this.end('Couldn’t connect the call'); }, 15000);

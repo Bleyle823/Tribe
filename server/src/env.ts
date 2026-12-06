@@ -58,6 +58,15 @@ function defaultDbPath(): string {
 const hermesHome = process.env.HERMES_HOME_PRIMARY ?? path.join(os.homedir(), '.hermes');
 const appUrl = process.env.APP_URL ?? 'http://localhost:5173';
 
+/** `hermes` CLI: env override, else monorepo install (Cloud Agent), else PATH. */
+function resolveHermesBin(): string {
+  const fromEnv = process.env.HERMES_BIN?.trim();
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
+  const bundled = new URL('../../node_modules/.bin/hermes', import.meta.url).pathname;
+  if (fs.existsSync(bundled)) return bundled;
+  return fromEnv || 'hermes';
+}
+
 export const env = {
   port: Number(process.env.PORT ?? 8787),
   /**
@@ -82,7 +91,7 @@ export const env = {
 
   // ---- Hermes engine ----
   /** The `hermes` CLI used to start a gateway for each extra bot. */
-  hermesBin: process.env.HERMES_BIN ?? 'hermes',
+  hermesBin: resolveHermesBin(),
   /** The primary bot's Hermes home and API server (an agent that already runs; never restarted by us). */
   hermesHome,
   hermesUrl: (process.env.HERMES_URL ?? 'http://127.0.0.1:8642').replace(/\/+$/, ''),
@@ -96,6 +105,22 @@ export const env = {
   extraMcpServers: process.env.EXTRA_MCP_SERVERS ?? '',
   primaryBotName: process.env.PRIMARY_BOT_NAME ?? 'Doug',
   primaryBotLabel: process.env.PRIMARY_BOT_LABEL ?? 'Chief of Staff',
+  /** When set, every managed Hermes home is pinned to this provider + model (e.g. OpenRouter solar-mini). */
+  hermesDefaultProvider: (process.env.HERMES_DEFAULT_PROVIDER ?? '').trim(),
+  hermesDefaultModel: (process.env.HERMES_DEFAULT_MODEL ?? '').trim(),
+
+  // ---- Runway Dev (speech + optional Hermes MCP) ----
+  runwayApiSecret: (process.env.RUNWAYML_API_SECRET ?? process.env.RUNWAY_API_KEY ?? '').trim(),
+  /** TTS model: eleven_v4 (accurate), eleven_v4_turbo, eleven_v3, seed_audio */
+  runwayTtsModel: (process.env.RUNWAY_TTS_MODEL ?? 'eleven_v4').trim(),
+  runwayTtsPreset: (process.env.RUNWAY_TTS_PRESET ?? 'Maya').trim(),
+  /** When true, enables useSpeakerBoost on Eleven models (clearer, slightly higher latency). */
+  runwayTtsSpeakerBoost: process.env.RUNWAY_TTS_SPEAKER_BOOST !== '0',
+  runwayDevMcpUrl: (process.env.RUNWAY_DEV_MCP_URL ?? 'https://dev.runwayml.com/mcp').trim(),
+  /** runway | xai — Tribe voice preview / office replies when Runway key is set */
+  voiceTtsProvider: (process.env.TRIBE_VOICE_TTS_PROVIDER ?? 'runway').trim().toLowerCase(),
+  /** Voice calls: runway (Hermes + Runway TTS) or xai (Grok realtime). Default runway when Runway key is set. */
+  voiceCallProvider: (process.env.TRIBE_VOICE_CALL_PROVIDER ?? '').trim().toLowerCase(),
 
   // ---- computers (Orgo) ----
   /** Primary Orgo computer (chief-of-staff screen + shared fallback when per-role ids are unset). */
@@ -144,6 +169,12 @@ if (process.env.DEV_LOGIN === '1' && !env.devLogin) {
 if (!env.localOnly && !env.allowedEmails.length) {
   console.warn('[env] ALLOWED_EMAILS is empty and APP_URL is public: nobody can sign in with Google, and only sign-ins made with scripts/sign-in-link.sh keep working. Set ALLOWED_EMAILS to let people in.');
 }
+export function voiceCallUsesRunway(): boolean {
+  if (env.voiceCallProvider === 'xai') return false;
+  if (env.voiceCallProvider === 'runway') return Boolean(env.runwayApiSecret);
+  return Boolean(env.runwayApiSecret);
+}
+
 if (!env.localOnly && !env.ownerEmail) {
   console.warn("[env] OWNER_EMAIL is not set and APP_URL is public: no new bot is bound to the computer's own agent, each gets an agent of its own. Set OWNER_EMAIL to the account that should have it.");
 }

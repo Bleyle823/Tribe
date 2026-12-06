@@ -1,11 +1,11 @@
-// Voice calls: a small voice agent runs in the browser against the xAI realtime API, speaks as the bot,
+// Voice calls: Runway mode uses browser speech + Hermes turns + Runway TTS; xAI mode uses Grok realtime.
 // and hands real work to the bot's own (text) agent through a few relay tools.
 // This module mints the ephemeral secret, builds the voice agent's prompt and tools, serves the relay
 // tools, records call start/end rows, and proxies TTS (voice preview) and STT (composer dictation).
 import { Hono } from 'hono';
 import OpenAI from 'openai';
 import { db, now } from './db.js';
-import { env } from './env.js';
+import { env, voiceCallUsesRunway } from './env.js';
 import { newId } from './lib/ids.js';
 import type { AuthVars } from './lib/auth.js';
 import { appendRow, emitBot, getBotRow, getLive, listRoutines, listTasks, updateRow } from './store.js';
@@ -13,6 +13,10 @@ import { enqueue } from './agent/loop.js';
 import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 import { listMemories } from './engine-memory.js';
+import { RUNWAY_TTS_PRESETS, runwayPresetForVoice, runwaySpeechEnabled, runwayTextToSpeech } from './runway/speech.js';
+import { runwayVoiceTurn } from './voice/runwayCall.js';
+
+const useRunwayTts = () => runwaySpeechEnabled() && env.voiceTtsProvider === 'runway';
 
 export const voiceApi = new Hono<AuthVars>();
 
@@ -43,6 +47,13 @@ export const SPEEDS = [0.7, 0.85, 1, 1.15, 1.3, 1.5];
 
 let voiceCache: { at: number; voices: VoiceOption[] } | null = null;
 async function listVoices(): Promise<VoiceOption[]> {
+  if (useRunwayTts()) {
+    return RUNWAY_TTS_PRESETS.map((id) => ({
+      id: id.toLowerCase(),
+      name: id,
+      gender: ['Maya', 'Serene', 'Mabel', 'Leslie', 'Eleanor', 'Sandra', 'Kylie', 'Lara', 'Lisa', 'Miriam', 'Paula', 'Maggie', 'Katie', 'Rina', 'Ella', 'Mariah', 'Claudia', 'Niki', 'Myrna', 'Wanda', 'Kiana', 'Rachel'].includes(id) ? 'female' : 'male',
+    }));
+  }
   if (voiceCache && Date.now() - voiceCache.at < 3600_000) return voiceCache.voices;
   try {
     const r = await fetch(`${XAI}/tts/voices`, { headers: xaiHeaders(), signal: AbortSignal.timeout(8000) });
@@ -227,92 +238,30 @@ const fmtDuration = (ms: number) => {
 
 voiceApi.get('/options', async (c) => c.json({ voices: await listVoices(), languages: LANGUAGES, speeds: SPEEDS }));
 
-voiceApi.post('/session', async (c) => {
-  const user = c.get('user');
-  const { botId } = await c.req.json<{ botId: string }>().catch(() => ({ botId: '' }));
-  const bot = ownBot(user.id, botId);
-  if (!bot) return c.json({ error: 'not found' }, 404);
-  const s = settingsOf(bot);
-
-  const r = await fetch(`${XAI}/realtime/client_secrets`, {
-    method: 'POST',
-    headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expires_after: { seconds: 300 } }),
-    signal: AbortSignal.timeout(15_000),
-  }).catch((e) => ({ ok: false, status: 0, text: async () => String(e?.message ?? e) }) as any);
-  if (!r.ok) {
-    const detail = await r.text().catch(() => '');
-    console.warn('[voice] client secret mint failed', r.status, detail.slice(0, 300));
-    return c.json({ error: 'Could not start a voice session' }, 502);
-  }
-  const secret = (await r.json()) as { value: string; expires_at: number };
-
-  const instructions = voiceInstructions(user.id, bot, s.language);
-  const session: Record<string, unknown> = {
-    voice: s.voice,
-    instructions,
-    turn_detection: { type: 'server_vad' },
-    tools: VOICE_TOOLS,
-    audio: {
-      input: {
-        format: { type: 'audio/pcm', rate: SAMPLE_RATE },
-        transcription: { model: 'grok-transcribe', ...(s.language !== 'auto' ? { language_hint: s.language } : {}) },
-      },
-      output: { format: { type: 'audio/pcm', rate: SAMPLE_RATE }, speed: s.speed },
-    },
-  };
-
-  const callId = newId('call');
-  const startRow = appendRow(bot.id, 'event', callEvent(`Voice call with ${bot.name} started`, { id: callId, phase: 'started' }));
-  calls.set(callId, { id: callId, botId: bot.id, userId: user.id, startedAt: now(), startSeq: startRow.seq, tasks: [] });
-  emitBot(bot.id);
-
-  return c.json({
-    callId,
-    clientSecret: secret.value,
-    expiresAt: secret.expires_at,
-    model: VOICE_MODEL,
-    websocketUrl: `wss://api.x.ai/v1/realtime?model=${encodeURIComponent(VOICE_MODEL)}`,
-    sampleRate: SAMPLE_RATE,
-    instructions,
-    voice: s.voice,
-    speed: s.speed,
-    language: s.language,
-    tools: VOICE_TOOLS,
-    session,
-  });
-});
-
-voiceApi.post('/tool', async (c) => {
-  const user = c.get('user');
-  const { botId, callId, name, args } = await c.req.json<{ botId: string; callId?: string; name: string; args?: any }>();
-  const bot = ownBot(user.id, botId);
-  if (!bot) return c.json({ error: 'not found' }, 404);
-  const a = args && typeof args === 'object' ? args : {};
+async function execVoiceTool(user: { id: string }, bot: any, callId: string | undefined, name: string, a: Record<string, unknown>) {
   const call = callId ? calls.get(callId) : undefined;
-
   switch (name) {
     case 'hand_off': {
       const request = String(a.request ?? '').trim();
-      if (!request) return c.json({ output: 'Error: request is empty. Ask the user what they want done.' });
+      if (!request) return 'Error: request is empty. Ask the user what they want done.';
       const from: MessageBody['from'] = { kind: 'voice', id: callId ?? 'call', name: 'Voice call' };
-      const row = appendRow(bot.id, 'message', { type: 'message', role: 'user', text: request, from });
+      appendRow(bot.id, 'message', { type: 'message', role: 'user', text: request, from });
       enqueue(bot.id, {
         type: 'user',
         text: `[Voice call: ${String((db.prepare('SELECT name FROM users WHERE id=?').get(user.id) as any)?.name ?? 'the user').split(/\s+/)[0]} asked for this on a live voice call with you. Do the work, then reply in plain, short text with the outcome. Your reply is read aloud on the call, so lead with the answer and skip markdown, links and IDs unless asked.]\n${request}`,
       });
       call?.tasks.push(clip(request, 200));
-      return c.json({ output: 'Started. The outcome will come back in a [result] note. Tell the user in a few words that you are on it (unless you already did), then wait.', taskSeq: row.seq });
+      return 'Started. The outcome will come back in a [result] note. Tell the user in a few words that you are on it (unless you already did), then wait.';
     }
     case 'read_chat': {
       const count = Math.min(30, Math.max(1, Number(a.count) || 10));
       const msgs = recentMessages(bot.id, count);
-      return c.json({ output: msgs.length ? msgs.map((m) => `[${ago(m.at)}] ${m.who}: ${clip(m.text, 800)}`).join('\n') : 'No messages yet.' });
+      return msgs.length ? msgs.map((m) => `[${ago(m.at)}] ${m.who}: ${clip(m.text, 800)}`).join('\n') : 'No messages yet.';
     }
     case 'search_history': {
       const q = String(a.query ?? '').trim();
-      if (!q) return c.json({ output: 'Error: query is empty.' });
-      const scope = ['this_chat', 'earlier', 'everything'].includes(a.scope) ? a.scope : 'this_chat';
+      if (!q) return 'Error: query is empty.';
+      const scope = ['this_chat', 'earlier', 'everything'].includes(String(a.scope)) ? String(a.scope) : 'this_chat';
       const like = `%${q.replace(/[%_]/g, (m) => `\\${m}`)}%`;
       const rows = (scope === 'everything'
         ? db.prepare("SELECT r.*, b.name bot_name FROM rows r JOIN bots b ON b.id=r.bot_id WHERE b.user_id=? AND r.kind IN ('message','event') AND r.body LIKE ? ESCAPE '\\' ORDER BY r.created_at DESC LIMIT 40").all(user.id, like)
@@ -336,15 +285,128 @@ voiceApi.post('/tool', async (c) => {
         hits.push(`[${ago(r.created_at)}${scope === 'everything' ? `, chat with ${r.bot_name}` : ''}] ${who}: …${snippet}…`);
         if (hits.length >= 8) break;
       }
-      return c.json({ output: hits.length ? hits.join('\n') : `No matches for "${q}".` });
+      return hits.length ? hits.join('\n') : `No matches for "${q}".`;
     }
     case 'check_progress':
-      return c.json({ output: activitySnapshot(bot.id) });
+      return activitySnapshot(bot.id);
     case 'hang_up':
-      return c.json({ output: 'Hanging up after your goodbye.' });
+      return 'Hanging up after your goodbye.';
     default:
-      return c.json({ output: `Unknown tool ${name}.` });
+      return `Unknown tool ${name}.`;
   }
+}
+
+voiceApi.post('/session', async (c) => {
+  const user = c.get('user');
+  const { botId } = await c.req.json<{ botId: string }>().catch(() => ({ botId: '' }));
+  const bot = ownBot(user.id, botId);
+  if (!bot) return c.json({ error: 'not found' }, 404);
+  const s = settingsOf(bot);
+  const instructions = voiceInstructions(user.id, bot, s.language);
+
+  const callId = newId('call');
+  const startRow = appendRow(bot.id, 'event', callEvent(`Voice call with ${bot.name} started`, { id: callId, phase: 'started' }));
+  calls.set(callId, { id: callId, botId: bot.id, userId: user.id, startedAt: now(), startSeq: startRow.seq, tasks: [] });
+  emitBot(bot.id);
+
+  if (voiceCallUsesRunway() && runwaySpeechEnabled()) {
+    return c.json({
+      provider: 'runway',
+      callId,
+      sampleRate: SAMPLE_RATE,
+      instructions,
+      voice: s.voice,
+      speed: s.speed,
+      language: s.language,
+    });
+  }
+
+  const r = await fetch(`${XAI}/realtime/client_secrets`, {
+    method: 'POST',
+    headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expires_after: { seconds: 300 } }),
+    signal: AbortSignal.timeout(15_000),
+  }).catch((e) => ({ ok: false, status: 0, text: async () => String(e?.message ?? e) }) as any);
+  if (!r.ok) {
+    const detail = await r.text().catch(() => '');
+    console.warn('[voice] client secret mint failed', r.status, detail.slice(0, 300));
+    return c.json({ error: 'Could not start a voice session' }, 502);
+  }
+  const secret = (await r.json()) as { value: string; expires_at: number };
+
+  const session: Record<string, unknown> = {
+    voice: s.voice,
+    instructions,
+    turn_detection: { type: 'server_vad' },
+    tools: VOICE_TOOLS,
+    audio: {
+      input: {
+        format: { type: 'audio/pcm', rate: SAMPLE_RATE },
+        transcription: { model: 'grok-transcribe', ...(s.language !== 'auto' ? { language_hint: s.language } : {}) },
+      },
+      output: { format: { type: 'audio/pcm', rate: SAMPLE_RATE }, speed: s.speed },
+    },
+  };
+
+  return c.json({
+    provider: 'xai',
+    callId,
+    clientSecret: secret.value,
+    expiresAt: secret.expires_at,
+    model: VOICE_MODEL,
+    websocketUrl: `wss://api.x.ai/v1/realtime?model=${encodeURIComponent(VOICE_MODEL)}`,
+    sampleRate: SAMPLE_RATE,
+    instructions,
+    voice: s.voice,
+    speed: s.speed,
+    language: s.language,
+    tools: VOICE_TOOLS,
+    session,
+  });
+});
+
+voiceApi.post('/turn', async (c) => {
+  const user = c.get('user');
+  const { botId, callId, text } = await c.req.json<{ botId: string; callId: string; text: string }>().catch(() => ({ botId: '', callId: '', text: '' }));
+  const bot = ownBot(user.id, botId);
+  if (!bot) return c.json({ error: 'not found' }, 404);
+  const call = calls.get(callId);
+  if (!call || call.botId !== bot.id) return c.json({ error: 'call not found' }, 404);
+  if (!voiceCallUsesRunway()) return c.json({ error: 'runway voice not enabled' }, 400);
+  const s = settingsOf(bot);
+  try {
+    const out = await runwayVoiceTurn({
+      botId: bot.id,
+      bot,
+      userId: user.id,
+      callId,
+      userText: String(text ?? ''),
+      voice: s.voice,
+      speed: s.speed,
+      language: s.language,
+      instructions: voiceInstructions(user.id, bot, s.language),
+      tools: VOICE_TOOLS,
+      runTool: (name, args) => execVoiceTool(user, bot, callId, name, args),
+    });
+    return c.json(out);
+  } catch (e: any) {
+    console.warn('[voice] runway turn failed:', e?.message ?? e);
+    return c.json({ error: 'Voice turn failed' }, 502);
+  }
+});
+
+voiceApi.post('/tool', async (c) => {
+  const user = c.get('user');
+  const { botId, callId, name, args } = await c.req.json<{ botId: string; callId?: string; name: string; args?: any }>();
+  const bot = ownBot(user.id, botId);
+  if (!bot) return c.json({ error: 'not found' }, 404);
+  const a = args && typeof args === 'object' ? args : {};
+  const output = await execVoiceTool(user, bot, callId, name, a);
+  if (name === 'hand_off' && callId && calls.get(callId)) {
+    const row = db.prepare('SELECT MAX(seq) seq FROM rows WHERE bot_id=?').get(bot.id) as any;
+    return c.json({ output, taskSeq: row?.seq ?? undefined });
+  }
+  return c.json({ output });
 });
 
 const xai = new OpenAI({ apiKey: env.xaiKey, baseURL: XAI, timeout: 45_000 });
@@ -402,6 +464,41 @@ setInterval(() => {
 
 // ---------- TTS preview & STT dictation ----------
 
+async function synthesizePreview(p: { voice: string; speed: number; language: string; text: string; codec: 'mp3' | 'pcm' }) {
+  if (useRunwayTts()) {
+    const format = p.codec === 'pcm' ? 'wav' : 'mp3';
+    const { bytes, contentType } = await runwayTextToSpeech({
+      text: p.text,
+      presetId: runwayPresetForVoice(p.voice),
+      speed: p.speed,
+      languageCode: p.language,
+      format,
+      sampleRate: SAMPLE_RATE,
+    });
+    return { bytes, contentType: p.codec === 'pcm' ? `audio/pcm;rate=${SAMPLE_RATE}` : contentType };
+  }
+  const r = await fetch(`${XAI}/tts`, {
+    method: 'POST',
+    headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: p.text,
+      voice_id: p.voice,
+      language: p.language,
+      speed: p.speed,
+      output_format: { codec: p.codec, sample_rate: SAMPLE_RATE },
+    }),
+    signal: AbortSignal.timeout(30_000),
+  }).catch(() => null);
+  if (!r?.ok) {
+    const detail = (await r?.text().catch(() => ''))?.slice(0, 200);
+    throw new Error(`xAI TTS ${r?.status}: ${detail}`);
+  }
+  return {
+    bytes: Buffer.from(await r.arrayBuffer()),
+    contentType: p.codec === 'pcm' ? `audio/pcm;rate=${SAMPLE_RATE}` : 'audio/mpeg',
+  };
+}
+
 voiceApi.post('/preview', async (c) => {
   const user = c.get('user');
   const p = await c.req.json<{ botId?: string; voice?: string; speed?: number; language?: string; text?: string; codec?: 'mp3' | 'pcm' }>().catch(() => ({} as any));
@@ -411,23 +508,41 @@ voiceApi.post('/preview', async (c) => {
   const language = p.language && langName(p.language) ? p.language : s.language;
   const text = String(p.text || `Hi, I'm ${bot?.name ?? 'your Bot'}. This is how I'll sound when we talk.`).slice(0, 400);
   const codec = p.codec === 'pcm' ? 'pcm' : 'mp3';
-  const r = await fetch(`${XAI}/tts`, {
-    method: 'POST',
-    headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, voice_id: voice, language, speed: clampSpeed(p.speed ?? s.speed), output_format: { codec, sample_rate: SAMPLE_RATE } }),
-    signal: AbortSignal.timeout(30_000),
-  }).catch(() => null);
-  if (!r?.ok) {
-    console.warn('[voice] tts failed', r?.status, (await r?.text().catch(() => ''))?.slice(0, 200));
+  try {
+    const out = await synthesizePreview({ voice, speed: clampSpeed(p.speed ?? s.speed), language, text, codec });
+    return c.body(new Uint8Array(out.bytes), 200, { 'Content-Type': out.contentType, 'Cache-Control': 'no-store' });
+  } catch (e: any) {
+    console.warn('[voice] tts failed:', e?.message ?? e);
     return c.json({ error: 'Preview unavailable' }, 502);
   }
-  return c.body(Buffer.from(await r.arrayBuffer()), 200, {
-    'Content-Type': codec === 'pcm' ? `audio/pcm;rate=${SAMPLE_RATE}` : 'audio/mpeg',
-    'Cache-Control': 'no-store',
-  });
+});
+
+/** Retro office booth / agent reply playback (MP3). */
+voiceApi.post('/reply', async (c) => {
+  const user = c.get('user');
+  const p = await c.req.json<{ text?: string; voiceId?: string; speed?: number; language?: string }>().catch(() => ({} as any));
+  const text = String(p.text ?? '').trim().slice(0, 800);
+  if (!text) return c.json({ error: 'text required' }, 400);
+  const voice = String(p.voiceId ?? 'maya').slice(0, 80);
+  try {
+    const out = await synthesizePreview({
+      voice,
+      speed: clampSpeed(p.speed ?? 1),
+      language: p.language && langName(p.language) ? p.language : 'auto',
+      text,
+      codec: 'mp3',
+    });
+    return c.body(new Uint8Array(out.bytes), 200, { 'Content-Type': out.contentType, 'Cache-Control': 'no-store' });
+  } catch (e: any) {
+    console.warn('[voice] reply tts failed:', e?.message ?? e);
+    return c.json({ error: 'Speech unavailable' }, 502);
+  }
 });
 
 voiceApi.post('/stt', async (c) => {
+  if (voiceCallUsesRunway()) {
+    return c.json({ error: 'Server STT is disabled in Runway voice mode. Use browser speech recognition on voice calls.' }, 501);
+  }
   const form = await c.req.formData().catch(() => null);
   const file = form?.get('file');
   if (!file || typeof file === 'string') return c.json({ error: 'file required' }, 400);
