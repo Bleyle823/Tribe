@@ -26,7 +26,8 @@ export default defineConfig({
         changeOrigin: false,
         ws: true,
         configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
+          proxy.on('proxyReq', (proxyReq, req) => {
+            if (req.headers['x-forwarded-proto'] === 'https') proxyReq.setHeader('x-tribe-https', '1');
             for (const h of STRIP_ON_API_PROXY) proxyReq.removeHeader(h);
           });
         },

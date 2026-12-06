@@ -14,11 +14,19 @@ const TTL_MS = 30 * 24 * 3600 * 1000;
 
 export type AuthVars = { Variables: { user: User } };
 
+function sessionCookieSecure(c: Context): boolean {
+  if (env.appUrl.startsWith('https:')) return true;
+  // HTTPS previews (e.g. Cursor) still hit the API over loopback via Vite; browsers drop non-Secure cookies on https:// pages.
+  if (c.req.header('x-tribe-https') === '1') return true;
+  const host = (c.req.header('host') ?? '').toLowerCase();
+  return host.includes('.cursorvm.com') || host.includes('.cursor.com');
+}
+
 /** `owner`: the session was made with the owner key (or a sign-in link made with it), see userFromToken. */
 export function createSession(c: Context, userId: string, opts: { owner?: boolean } = {}) {
   const t = token();
   db.prepare('INSERT INTO auth_sessions(token,user_id,created_at,expires_at,owner) VALUES (?,?,?,?,?)').run(t, userId, now(), now() + TTL_MS, opts.owner ? 1 : 0);
-  setCookie(c, COOKIE, t, { httpOnly: true, sameSite: 'Lax', secure: env.appUrl.startsWith('https:'), path: '/', maxAge: TTL_MS / 1000 });
+  setCookie(c, COOKIE, t, { httpOnly: true, sameSite: 'Lax', secure: sessionCookieSecure(c), path: '/', maxAge: TTL_MS / 1000 });
 }
 
 export function destroySession(c: Context) {
