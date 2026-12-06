@@ -31,7 +31,7 @@ export interface AppsResponse { apps: Toolkit[]; connected: string[]; categories
 export interface RoomMember { id: string; name: string; label: string; avatarShape: string; avatarColor: string }
 
 export const api = {
-  me: () => req<{ user: User | null; devLogin: boolean; googleLogin: boolean; openEmailSignIn?: boolean }>('GET', '/auth/me'),
+  me: () => req<{ user: User | null; devLogin: boolean; googleLogin: boolean; openEmailSignIn?: boolean; judgeSignIn?: boolean }>('GET', '/auth/me'),
   /** Cookie session → token for WebSocket/SSE when third-party cookies are blocked in a preview. */
   syncSession: () => req<{ sessionToken: string }>('POST', '/auth/session-sync'),
   devLogin: async (email: string, name?: string) => {
@@ -41,6 +41,11 @@ export const api = {
   },
   joinWithEmail: async (email: string, name?: string) => {
     const res = await req<{ ok: true; sessionToken?: string }>('POST', '/auth/join', { email, name });
+    if (res.sessionToken) setSessionToken(res.sessionToken);
+    return res;
+  },
+  judgeLogin: async (code: string, email: string, name?: string) => {
+    const res = await req<{ ok: true; sessionToken?: string }>('POST', '/auth/judge', { code, email, name });
     if (res.sessionToken) setSessionToken(res.sessionToken);
     return res;
   },

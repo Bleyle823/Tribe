@@ -186,6 +186,8 @@ export const env = {
   allowedEmails: (process.env.ALLOWED_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   /** Public demo: any email may sign in (Google or open email join). */
   openSignIn: process.env.TRIBE_OPEN_SIGNIN === '1',
+  /** Optional shared code for judge/demo sign-in on Cursor hosted apps (Apps secret). */
+  judgeCode: (process.env.TRIBE_JUDGE_CODE ?? '').trim(),
   /**
    * The account of whoever runs the computer. Only its bots may be bound to the agent that already
    * lives there (the primary engine: that agent's memory, its messaging, the main screen). Unset =

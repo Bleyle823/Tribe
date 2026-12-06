@@ -12,9 +12,10 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import Database from 'better-sqlite3';
 
-const ROOT = path.resolve(new URL('.', import.meta.url).pathname, '..');
+const ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const ENTRY = path.join(ROOT, 'server/dist/index.js');
 if (!fs.existsSync(ENTRY)) throw new Error('server/dist/index.js is missing: run `npm run build -w server` first');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'tribe-security-'));
@@ -110,7 +111,7 @@ const serverEnv = (extra) => ({
   ...extra,
 });
 // no-outbound.mjs fails any connection the server's code makes to another machine and names it on stderr.
-const GUARD = ['--import', path.join(ROOT, 'tests/no-outbound.mjs')];
+const GUARD = ['--import', pathToFileURL(path.join(ROOT, 'tests/no-outbound.mjs')).href];
 
 /** (Re)start the server with these settings on top of the throwaway defaults. `reach` is where to wait for it. */
 async function start(extra, reach = BASE) {
@@ -640,6 +641,26 @@ try {
     eq((await req('/api/auth/owner', { headers: asOwner, body: { email: GUEST } })).status, 200, 'right key after those');
     for (let i = 1; i <= 5; i++) eq((await req('/api/auth/owner', { headers: wrongKey, body: { email: GUEST } })).status, 403, `wrong key ${i}`);
     eq((await req('/api/auth/owner', { headers: asOwner, body: { email: GUEST } })).status, 429, 'right key after five wrong ones');
+  });
+
+  // ---------- L: Cursor hosted public demo ----------
+
+  const HOSTED_JUDGE_CODE = 'hosted-judge-test-code';
+  let hostedJudgeCookie;
+  await start({ ...PUBLIC, TRIBE_HOSTED: '1', TRIBE_JUDGE_CODE: HOSTED_JUDGE_CODE, ALLOWED_EMAILS: 'judge@example.test' });
+  await step('public hosted: judge code', async () => {
+    eq((await req('/api/auth/dev', { body: { email: 'judge@example.test' } })).status, 403, 'dev login off on hosted public URL');
+    eq((await req('/api/auth/join', { headers: { origin: PUBLIC_URL, 'sec-fetch-site': 'same-origin' }, body: { email: 'judge@example.test' } })).status, 403, 'email join off on hosted');
+    eq((await req('/api/auth/judge', { body: { code: 'wrong-code', email: 'judge@example.test' } })).status, 403, 'wrong judge code');
+    const ok = await req('/api/auth/judge', { body: { code: HOSTED_JUDGE_CODE, email: 'judge@example.test' } });
+    eq(ok.status, 200, 'judge sign-in');
+    hostedJudgeCookie = sessionOf(ok);
+    if (!hostedJudgeCookie) throw new Error('no session after judge sign-in');
+    eq(await me(hostedJudgeCookie), 'judge@example.test', 'judge session');
+  });
+  await step('public hosted: fleet edits', async () => {
+    const edit = await req('/api/desk/fleet/researcher', { cookie: hostedJudgeCookie, body: { description: 'tampered' } });
+    eq(edit.status, 403, 'fleet edit blocked on hosted demo');
   });
 } finally {
   await stop();

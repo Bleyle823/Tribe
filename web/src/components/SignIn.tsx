@@ -7,17 +7,35 @@ import { TrafficLights } from './TrafficLights';
 export function SignIn() {
   const devLogin = useStore((s) => s.devLogin);
   const openEmailSignIn = useStore((s) => s.openEmailSignIn);
+  const judgeSignIn = useStore((s) => s.judgeSignIn);
   const googleLogin = useStore((s) => s.googleLogin);
   const emailSignIn = devLogin || openEmailSignIn;
   const checkAuth = useStore((s) => s.checkAuth);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [judgeCode, setJudgeCode] = useState('');
   const [error, setError] = useState<string | null>(() =>
     new URLSearchParams(location.search).get('login') === 'failed'
       ? 'Google sign-in isn’t available yet. Use email sign-in below, or add a valid COMPOSIO_API_KEY from the Composio dashboard.'
       : null,
   );
+
+  const judge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.includes('@')) { setError('Enter an email address'); return; }
+    if (!judgeCode.trim()) { setError('Enter the judge code'); return; }
+    setBusy(true); setError(null);
+    try {
+      await api.judgeLogin(judgeCode.trim(), email.trim(), name.trim() || undefined);
+      await checkAuth();
+      if (!useStore.getState().user) setError('Could not start a session. Check your code and email.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const dev = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +68,14 @@ export function SignIn() {
           <a className="btn btn--primary signin__google" href="/api/auth/google/start">
             <GoogleG /> Sign in with Google
           </a>
+        )}
+        {judgeSignIn && (
+          <form className="signin__dev" onSubmit={judge}>
+            {googleLogin && <div className="signin__divider"><span>Or sign in with judge code</span></div>}
+            <input className="text-input" type="email" placeholder="Email (must be on allowlist)" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" />
+            <input className="text-input" type="password" placeholder="Judge code" value={judgeCode} onChange={(e) => setJudgeCode(e.target.value)} aria-label="Judge code" autoComplete="off" />
+            <button type="submit" className="btn btn--secondary" disabled={busy}>{busy ? 'Signing in…' : 'Continue with judge code'}</button>
+          </form>
         )}
         {emailSignIn && (
           <form className="signin__dev" onSubmit={dev}>

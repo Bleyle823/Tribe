@@ -5,7 +5,7 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { canDevLogin, createSession, destroySession, isLocalRequest, isOwnerKey, isSameOriginRequest, peerAddress, rateLimit, requireUser, sessionTokenFromRequest, userFromCookieHeader, userFromRequest, userFromToken, type AuthVars } from './lib/auth.js';
+import { canDevLogin, createSession, destroySession, isJudgeCode, isLocalRequest, isOwnerKey, isSameOriginRequest, peerAddress, rateLimit, requireUser, sessionTokenFromRequest, userFromCookieHeader, userFromRequest, userFromToken, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
@@ -97,6 +97,7 @@ api.get('/auth/me', (c) => {
     devLogin: canDevLogin(c),
     googleLogin: composioReady,
     openEmailSignIn: env.openSignIn && !env.cursorHosted,
+    judgeSignIn: env.cursorHosted && Boolean(env.judgeCode),
   });
 });
 
@@ -129,6 +130,7 @@ const LOGIN_ATTEMPT_TTL_MS = 15 * 60_000;
 const TEN_MINUTES = 10 * 60_000;
 const googleStarts = rateLimit(10, TEN_MINUTES);
 const devSignIns = rateLimit(10, TEN_MINUTES);
+const judgeSignIns = rateLimit(10, TEN_MINUTES);
 const openJoinSignIns = rateLimit(15, TEN_MINUTES);
 const ownerFailures = rateLimit(5, TEN_MINUTES);
 const linkFailures = rateLimit(5, TEN_MINUTES);
@@ -210,7 +212,28 @@ api.post('/auth/join', async (c) => {
   }
 });
 
+/** Judge/demo sign-in on Cursor hosted apps when TRIBE_JUDGE_CODE is set (Apps secret). */
+api.post('/auth/judge', async (c) => {
+  if (!env.cursorHosted || !env.judgeCode) return c.json({ error: 'disabled' }, 403);
+  const peer = peerAddress(c);
+  if (judgeSignIns.full(peer)) return tooMany(c, judgeSignIns, peer);
+  judgeSignIns.count(peer);
+  const body = await c.req.json<{ code?: string; email?: string; name?: string }>().catch(() => null);
+  const { code, email, name } = body ?? {};
+  if (!email?.includes('@')) return c.json({ error: 'email required' }, 400);
+  if (!isJudgeCode(code ?? '')) return c.json({ error: 'forbidden' }, 403);
+  if (!maySignIn(email.trim(), false)) return c.json({ error: 'email not allowed' }, 403);
+  try {
+    const { id } = findOrCreateUser(email, name);
+    const sessionToken = createSession(c, id);
+    return c.json({ ok: true, sessionToken });
+  } catch (e: any) {
+    return c.json({ error: e instanceof UserError ? e.message : 'could not sign in' }, 403);
+  }
+});
+
 api.post('/auth/dev', async (c) => {
+  if (env.cursorHosted) return c.json({ error: 'disabled' }, 403);
   // Email-only sign-in is for dev: local socket peers and trusted IDE previews (see canDevLogin).
   if (!canDevLogin(c)) return c.json({ error: 'disabled' }, 403);
   const peer = peerAddress(c);

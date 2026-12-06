@@ -267,3 +267,13 @@ export function isOwnerKey(given: string): boolean {
   const got = Buffer.from(given, 'hex');
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
+
+/** Shared judge/demo code for Cursor hosted runtimes (TRIBE_JUDGE_CODE). */
+export function isJudgeCode(given: string): boolean {
+  const secret = env.judgeCode;
+  if (!secret) return false;
+  const want = Buffer.from(secret, 'utf8');
+  const got = Buffer.from(String(given ?? ''), 'utf8');
+  if (want.length !== got.length) return false;
+  return crypto.timingSafeEqual(want, got);
+}

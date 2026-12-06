@@ -15,6 +15,7 @@ import { listTreasury } from '../treasury/store.js';
 import { treasury } from '../treasury/config.js';
 import type { Role } from './config.js';
 import { requireUser, type AuthVars } from '../lib/auth.js';
+import { env } from '../env.js';
 import { listBots, listBotsWithEns } from '../store.js';
 import { listPlugins } from '../plugins/registry.js';
 
@@ -88,6 +89,7 @@ deskApi.post('/decide', async (c) => {
 });
 
 deskApi.post('/fleet/:role', async (c) => {
+  if (env.cursorHosted) return c.json({ error: 'fleet edits are disabled on the public demo' }, 403);
   const role = c.req.param('role') as Role;
   if (role !== 'researcher' && role !== 'scout' && role !== 'cfo') return c.json({ error: 'unknown agent' }, 404);
   const body = await c.req.json() as { description?: string; endpoint?: string; hederaAccount?: string; asAgent?: boolean };

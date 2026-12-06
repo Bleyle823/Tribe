@@ -16,7 +16,11 @@ Bind these in Cursor before or after publish (the agent declares them with `bind
 | `RUNWAYML_API_SECRET` | Voice TTS / calls |
 | `HERMES_KEY` | Primary Hermes gateway API key (if not bundled in engine home) |
 
-Optional: `UNISWAP_API_KEY`, `HEDERA_PRIVATE_KEY`, `SEPOLIA_PRIVATE_KEY`.
+Optional: `UNISWAP_API_KEY`, `HEDERA_PRIVATE_KEY`, `SEPOLIA_PRIVATE_KEY`, `TRIBE_JUDGE_CODE` (shared code for judge sign-in when Google is unavailable).
+
+## Judge code sign-in
+
+When `TRIBE_JUDGE_CODE` is set as a **secret**, the sign-in page offers **Continue with judge code** (hosted only). The email must still appear in `ALLOWED_EMAILS` unless `TRIBE_OPEN_SIGNIN=1`. Fleet record edits via `POST /api/desk/fleet/:role` are disabled on hosted runtimes.
 
 ## Required public config (Apps environment variables)
 
