@@ -59,7 +59,10 @@ async function broadcastFromQuote(quote: Record<string, unknown>, swapperPk: str
   const res = await fetch(`${API}/swap`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': key },
-    body: JSON.stringify({ quote, simulateTransaction: false }),
+    body: JSON.stringify({
+      quote: (quote.quote as Record<string, unknown> | undefined) ?? quote,
+      simulateTransaction: false,
+    }),
     signal: AbortSignal.timeout(20_000),
   });
   const text = await res.text();

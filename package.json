@@ -9,7 +9,10 @@
     "start": "npm run build && npm run start -w server",
     "preview:cloud": "npm run build && npm run start -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
-    "verify:composio": "node --env-file=.env scripts/verify-composio.mjs"
+    "verify:composio": "node --env-file=.env scripts/verify-composio.mjs",
+    "verify:uniswap": "node --import tsx --env-file=.env scripts/verify-uniswap.mjs",
+    "verify:uniswap:e2e": "node --import tsx --env-file=.env scripts/verify-uniswap-e2e.mjs",
+    "test:uniswap": "node --import tsx tests/uniswap.mjs"
   },
   "engines": { "node": ">=22" }
 }

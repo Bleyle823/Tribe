@@ -35,9 +35,15 @@ export function agentMayEdit(field: string) {
   return field === 'description' || field === 'endpoint';
 }
 
+const PROVISIONAL: Record<Role, string> = {
+  researcher: '0.0.8000001',
+  scout: '0.0.8000002',
+  cfo: '0.0.8000003',
+};
+
 export function accountFor(role: Role) {
   const fromEnv = process.env[`HEDERA_${role.toUpperCase()}_ACCOUNT`];
   if (fromEnv) return fromEnv;
   if (role === 'cfo' && desk.operatorId) return desk.operatorId;
-  return '';
+  return PROVISIONAL[role] ?? '';
 }

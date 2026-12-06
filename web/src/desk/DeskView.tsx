@@ -87,6 +87,29 @@ type EnsStatus = {
   explorerBase: string;
 };
 
+type LedgerRow = {
+  id: string;
+  at: string;
+  kind: 'revenue' | 'cost';
+  agentRole: string;
+  vendor: string;
+  amount: string;
+  externalRevenue: number;
+  dry: boolean;
+  hashscan: string | null;
+};
+
+type DeskEconomics = {
+  rows: LedgerRow[];
+  qualification: {
+    hasExternalRevenue: boolean;
+    hasAgentSpend: boolean;
+    hasOnChainRevenue: boolean;
+    prizeNotes: string[];
+  };
+  topicId: string | null;
+};
+
 type DeskState = {
   dry: boolean;
   ensLive?: boolean;
@@ -96,6 +119,7 @@ type DeskState = {
   agents: AgentState[];
   decisions: Decision[];
   receipts: Receipt[];
+  economics?: DeskEconomics;
   treasury: TreasuryEntry[];
   treasuryDry: boolean;
 };
@@ -437,6 +461,39 @@ export function DeskView() {
             </li>
           ))}
           {!(state?.treasury ?? []).length && <li>No swaps yet.</li>}
+        </ul>
+        <h2>Agent economics</h2>
+        <p>
+          Public ledger for judges:{' '}
+          <a href="/api/x402/economics" target="_blank" rel="noreferrer">
+            /api/x402/economics
+          </a>
+          {state?.economics?.topicId ? ` · HCS topic ${state.economics.topicId}` : ''}
+        </p>
+        {state?.economics?.qualification && (
+          <ul className="desk__qual">
+            <li>{state.economics.qualification.hasExternalRevenue ? '✓' : '○'} External revenue (non-builder payer)</li>
+            <li>{state.economics.qualification.hasAgentSpend ? '✓' : '○'} Agent spend on-chain</li>
+            <li>{state.economics.qualification.hasOnChainRevenue ? '✓' : '○'} On-chain revenue</li>
+          </ul>
+        )}
+        <ul>
+          {(state?.economics?.rows ?? []).map((r) => (
+            <li key={r.id}>
+              <strong>{r.kind}</strong> {r.agentRole} · {r.vendor} · {r.amount}
+              {r.externalRevenue ? ' · external' : ''}
+              <span>
+                {r.dry ? 'Dry' : ''}
+                {r.hashscan ? (
+                  <>
+                    {' '}
+                    · <a href={r.hashscan} target="_blank" rel="noreferrer">HashScan</a>
+                  </>
+                ) : null}
+              </span>
+            </li>
+          ))}
+          {!(state?.economics?.rows ?? []).length && <li>No ledger lines yet — run a desk decision or external x402 brief.</li>}
         </ul>
         <h2>Books</h2>
         <ul>

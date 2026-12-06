@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { desk } from './config.js';
+import { adaptiveAmount } from './adaptive.js';
+import { payInferenceFromResearcher } from './inferenceSpend.js';
 import { buy, SpendRefused } from './x402.js';
 import { scoutBook, type DeskSide } from './scout.js';
 import { ensureRails, logDecision, scheduleStake, stake } from './hedera.js';
@@ -13,17 +15,20 @@ const FIXTURE: Headline = {
 };
 
 export async function readHeadline(userId?: string): Promise<Headline> {
+  const amount = await adaptiveAmount(desk.headlineAmount, 'cfo');
   try {
-    return await buy({
-      agent: 'researcher',
+    const headline = await buy({
+      agent: 'cfo',
       vendor: 'headline',
       url: `${desk.publicBase}/api/x402/headline`,
-      amount: desk.headlineAmount,
-      reason: 'headline for the pinned market',
+      amount,
+      reason: 'subcontract headline for the pinned market',
       payeeRole: 'researcher',
       userId,
       fulfill: () => FIXTURE,
     });
+    await payInferenceFromResearcher({ ref: `headline-${amount}`, userId });
+    return headline;
   } catch (e) {
     // One headline payment covers later decisions in this process. A direct buy() of the same ref still throws.
     if (e instanceof SpendRefused && e.message.includes('already signed')) return FIXTURE;

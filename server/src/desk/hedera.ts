@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
-import { desk, ROLES } from './config.js';
+import { desk, ROLES, type Role } from './config.js';
+import { parsePrivateKey, walletFor } from './agentWallet.js';
 import { recordOf } from './fleet.js';
 import { putSetting, saveFleet } from './store.js';
+import type { LedgerRow } from './store.js';
 
 export type ChainWrite = { id: string; dry: boolean; hashscan: string | null };
 
@@ -17,7 +19,7 @@ export async function logDecision(body: unknown): Promise<ChainWrite> {
     return { id, dry: true, hashscan: null };
   }
   const sdk = await import('@hashgraph/sdk');
-  const client = clientOf(sdk);
+  const client = await clientOf(sdk);
   const tx = await new sdk.TopicMessageSubmitTransaction()
     .setTopicId(sdk.TopicId.fromString(desk.topicId))
     .setMessage(message)
@@ -32,7 +34,7 @@ export async function stake(side: 'YES' | 'NO', tinybar: number): Promise<ChainW
     return { id: `unstaked-${side.toLowerCase()}`, dry: true, hashscan: null };
   }
   const sdk = await import('@hashgraph/sdk');
-  const client = clientOf(sdk);
+  const client = await clientOf(sdk);
   const tx = await new sdk.ContractExecuteTransaction()
     .setContractId(sdk.ContractId.fromEvmAddress(0, 0, desk.marketAddress))
     .setGas(400_000)
@@ -50,7 +52,7 @@ export async function scheduleStake(side: 'YES' | 'NO', tinybar: number): Promis
     return { id: `scheduled-${side.toLowerCase()}`, dry: true, hashscan: null };
   }
   const sdk = await import('@hashgraph/sdk');
-  const client = clientOf(sdk);
+  const client = await clientOf(sdk);
   const inner = new sdk.ContractExecuteTransaction()
     .setContractId(sdk.ContractId.fromEvmAddress(0, 0, desk.marketAddress))
     .setGas(400_000)
@@ -82,9 +84,10 @@ export function ensureRails(): Promise<void> {
 
 async function createRails() {
   const sdk = await import('@hashgraph/sdk');
-  const client = clientOf(sdk);
-  const key = sdk.PrivateKey.fromString(desk.operatorKey);
-  if (!desk.tokenId) {
+  const client = await clientOf(sdk);
+  const key = await parsePrivateKey(desk.operatorKey);
+  const hbarOnly = process.env.TRIBE_X402_HBAR_ONLY === '1';
+  if (!desk.tokenId && !hbarOnly) {
     const tx = await new sdk.TokenCreateTransaction()
       .setTokenName('Tribe Pay')
       .setTokenSymbol('TRIBE')
@@ -117,27 +120,73 @@ async function createRails() {
   }
 }
 
-function clientOf(sdk: typeof import('@hashgraph/sdk')) {
+async function clientOf(sdk: typeof import('@hashgraph/sdk')) {
   const client = sdk.Client.forTestnet();
-  client.setOperator(desk.operatorId, desk.operatorKey);
+  client.setOperator(desk.operatorId, await parsePrivateKey(desk.operatorKey));
   return client;
 }
 
-/** Sign an HTS (or HBAR) transfer whose fee payer is the x402 facilitator. */
-export async function signExactTransfer(opts: { payTo: string; amount: string; asset: string; feePayer: string }): Promise<string> {
+/** Sign an HTS (or HBAR) transfer whose fee payer is the x402 facilitator. Debits `payerAccount` with `payerKey`. */
+export async function signExactTransfer(opts: {
+  payerAccount: string;
+  payerKey: string;
+  payTo: string;
+  amount: string;
+  asset: string;
+  feePayer: string;
+}): Promise<string> {
   const sdk = await import('@hashgraph/sdk');
-  const client = clientOf(sdk);
+  const client = await clientOf(sdk);
   const tx = new sdk.TransferTransaction();
   tx.setTransactionId(sdk.TransactionId.generate(sdk.AccountId.fromString(opts.feePayer)));
+  const from = sdk.AccountId.fromString(opts.payerAccount);
   if (!opts.asset || opts.asset === 'HBAR' || opts.asset === '0.0.0') {
-    tx.addHbarTransfer(desk.operatorId, sdk.Hbar.fromTinybars(-Number(opts.amount)));
+    tx.addHbarTransfer(from, sdk.Hbar.fromTinybars(-Number(opts.amount)));
     tx.addHbarTransfer(opts.payTo, sdk.Hbar.fromTinybars(Number(opts.amount)));
   } else {
     const token = sdk.TokenId.fromString(opts.asset);
-    tx.addTokenTransfer(token, desk.operatorId, -Number(opts.amount));
+    tx.addTokenTransfer(token, from, -Number(opts.amount));
     tx.addTokenTransfer(token, opts.payTo, Number(opts.amount));
   }
   const frozen = await tx.freezeWith(client);
-  const signed = await frozen.sign(sdk.PrivateKey.fromString(desk.operatorKey));
+  const signed = await frozen.sign(await parsePrivateKey(opts.payerKey));
   return Buffer.from(signed.toBytes()).toString('base64');
+}
+
+/** On-chain spend from an agent account (inference, data vendors) without x402. */
+export async function transferFromAgent(opts: {
+  agent: Role;
+  payTo: string;
+  amount: string;
+  asset: string;
+  memo: string;
+}): Promise<ChainWrite> {
+  const wallet = walletFor(opts.agent);
+  if (desk.dry || !wallet.privateKey) {
+    const id = `dry-transfer-${opts.agent}-${crypto.createHash('sha256').update(opts.memo).digest('hex').slice(0, 12)}`;
+    return { id, dry: true, hashscan: null };
+  }
+  const sdk = await import('@hashgraph/sdk');
+  const client = sdk.Client.forTestnet();
+  client.setOperator(wallet.accountId, await parsePrivateKey(wallet.privateKey!));
+  const tx = new sdk.TransferTransaction().setTransactionMemo(opts.memo.slice(0, 100));
+  if (!opts.asset || opts.asset === 'HBAR' || opts.asset === '0.0.0') {
+    tx.addHbarTransfer(wallet.accountId, sdk.Hbar.fromTinybars(-Number(opts.amount)));
+    tx.addHbarTransfer(opts.payTo, sdk.Hbar.fromTinybars(Number(opts.amount)));
+  } else {
+    const token = sdk.TokenId.fromString(opts.asset);
+    tx.addTokenTransfer(token, wallet.accountId, -Number(opts.amount));
+    tx.addTokenTransfer(token, opts.payTo, Number(opts.amount));
+  }
+  const executed = await tx.execute(client);
+  const receipt = await executed.getReceipt(client);
+  if (receipt.status.toString() !== 'SUCCESS') throw new Error(`transfer failed: ${receipt.status}`);
+  const id = executed.transactionId.toString();
+  return { id, dry: false, hashscan: hashscan(id) };
+}
+
+/** Publish a ledger line to the same HCS topic as desk decisions. */
+export async function logAgentLedger(row: LedgerRow): Promise<ChainWrite> {
+  const body = { type: 'agent-ledger', ...row };
+  return logDecision(body);
 }

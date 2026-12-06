@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { desk, type Role } from './config.js';
 import { resolveName } from './fleet.js';
+import { walletFor } from './agentWallet.js';
+import { recordX402Exchange } from './economics.js';
 import { ensureRails, signExactTransfer } from './hedera.js';
 import { insertReceipt, refUsed, type Receipt } from './store.js';
 
@@ -81,36 +83,67 @@ export async function buy<T>(opts: {
 
   let txId: string | null = null;
   let dry = desk.dry;
+  const payerWallet = walletFor(opts.agent);
+  if (!desk.dry && !payerWallet.privateKey) {
+    throw new SpendRefused(`${opts.agent}: no Hedera key for account ${payerWallet.accountId} (set HEDERA_${opts.agent.toUpperCase()}_PRIVATE_KEY)`);
+  }
+
   if (!desk.dry) {
     signedRefs.add(ref);
     try {
       const transaction = await signExactTransfer({
+        payerAccount: payerWallet.accountId,
+        payerKey: payerWallet.privateKey!,
         payTo: quote.payTo,
         amount: quote.amount,
         asset: quote.asset,
         feePayer: quote.extra.feePayer,
       });
+      const paymentRequirements = {
+        scheme: quote.scheme,
+        network: quote.network,
+        amount: quote.amount,
+        asset: quote.asset,
+        payTo: quote.payTo,
+        maxTimeoutSeconds: quote.maxTimeoutSeconds,
+        extra: quote.extra,
+        resource: quote.resource,
+      };
       const settled = await fetch(`${desk.facilitator}/settle`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           x402Version: 2,
-          resource: quote.resource,
-          accepted: quote,
-          payload: { transaction },
+          paymentRequirements,
+          paymentPayload: {
+            x402Version: 2,
+            accepted: paymentRequirements,
+            payload: { transaction },
+          },
         }),
       });
-      const body = await settled.json() as { success?: boolean; transactionId?: string; error?: string };
-      if (!body.success) {
-        const msg = body.error ?? 'settle failed';
+      const body = await settled.json() as {
+        success?: boolean;
+        transactionId?: string;
+        transaction?: string;
+        error?: string;
+        errorReason?: string;
+      };
+      const settledTx = body.transactionId ?? body.transaction ?? null;
+      const pendingOk =
+        settledTx &&
+        (body.errorReason === 'settlement_pending' || body.errorReason === 'already_processed');
+      if (body.success || pendingOk) {
+        txId = settledTx;
+        dry = false;
+      } else if (!body.success) {
+        const msg = body.error ?? body.errorReason ?? 'settle failed';
         if (!SELLER_DECLINED.test(msg)) {
           throw new SpendRefused(`${opts.vendor}: the call failed after the payment was signed. Not retried.`);
         }
         signedRefs.delete(ref);
         throw new Error(msg);
       }
-      txId = body.transactionId ?? null;
-      dry = false;
     } catch (e) {
       if (e instanceof SpendRefused) throw e;
       if (signedRefs.has(ref)) throw new SpendRefused(`${opts.vendor}: the call failed after the payment was signed (${String((e as Error).message).slice(0, 80)}). Not retried.`);
@@ -134,5 +167,17 @@ export async function buy<T>(opts: {
     txId,
   };
   insertReceipt(receipt);
+  await recordX402Exchange({
+    payerRole: opts.agent,
+    payerAccount: payerWallet.accountId,
+    payeeRole: opts.payeeRole,
+    payeeAccount: payee.hederaAccount,
+    vendor: opts.vendor,
+    amount: opts.amount,
+    asset: quote.asset,
+    txId,
+    dry,
+    ref,
+  });
   return data;
 }
