@@ -81,7 +81,7 @@ export const useStore = create<State>((set, get) => ({
         }
       }
       set({ user, devLogin, googleLogin, authChecked: true });
-      if (user) await get().loadBots();
+      if (user) void get().loadBots().catch(console.error);
     } catch {
       set({ user: null, authChecked: true });
     }

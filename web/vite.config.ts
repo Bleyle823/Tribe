@@ -21,6 +21,11 @@ export default defineConfig({
     host: true,
     // Cursor port-forward previews use *.agent.cvm.dev or *.cursorvm.com Host headers.
     allowedHosts: ['.agent.cvm.dev', '.cvm.dev', '.cursorvm.com', '.cursor.com', 'localhost', '127.0.0.1'],
+    // HTTPS preview tunnels terminate TLS; HMR must use wss on 443.
+    hmr: {
+      protocol: 'wss',
+      clientPort: 443,
+    },
     proxy: {
       '/api': {
         target: API,

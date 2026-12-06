@@ -60,6 +60,20 @@ export const getBot = (id: string) => {
 export const listBots = (userId: string) =>
   (db.prepare('SELECT * FROM bots WHERE user_id=? AND COALESCE(hidden,0)=0 ORDER BY is_primary DESC, created_at ASC').all(userId) as any[]).map(toBot);
 
+const ENS_FLAG_MS = 4_000;
+
+async function ensOnSepoliaFlag(ensName: string): Promise<boolean> {
+  try {
+    const chain = await Promise.race([
+      readAgentTexts(ensName),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), ENS_FLAG_MS)),
+    ]);
+    return !!(chain?.hederaAccount);
+  } catch {
+    return false;
+  }
+}
+
 /** Backfill desk-role ENS labels and attach Sepolia resolution flags when ENS_LIVE=1. */
 export async function listBotsWithEns(userId: string): Promise<Bot[]> {
   ensureEnsSubnamesForUser(userId);
@@ -71,8 +85,7 @@ export async function listBotsWithEns(userId: string): Promise<Bot[]> {
       out.push({ ...b, onSepolia: false });
       continue;
     }
-    const chain = await readAgentTexts(b.ensName);
-    out.push({ ...b, onSepolia: !!(chain?.hederaAccount) });
+    out.push({ ...b, onSepolia: await ensOnSepoliaFlag(b.ensName) });
   }
   return out;
 }

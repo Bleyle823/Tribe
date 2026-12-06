@@ -5,7 +5,9 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+const DEFAULT_FETCH_MS = 12_000;
+
+async function req<T>(method: string, path: string, body?: unknown, timeoutMs = DEFAULT_FETCH_MS): Promise<T> {
   const headers: Record<string, string> = { ...sessionAuthHeaders() };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`/api${path}`, {
@@ -13,6 +15,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
     credentials: 'include',
     headers: Object.keys(headers).length ? headers : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
     let msg = res.statusText;

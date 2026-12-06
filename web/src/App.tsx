@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { startEvents } from './lib/events';
 import { isConnectedMessage } from './lib/api';
 import { useStore } from './store';
@@ -85,7 +85,30 @@ function Shell() {
 export function App() {
   const authChecked = useStore((s) => s.authChecked);
   const user = useStore((s) => s.user);
+  const [bootSlow, setBootSlow] = useState(false);
   useEffect(() => { useStore.getState().checkAuth(); }, []);
-  if (!authChecked) return <div className="boot" />;
+  useEffect(() => {
+    if (authChecked) return;
+    const t = window.setTimeout(() => setBootSlow(true), 10_000);
+    return () => window.clearTimeout(t);
+  }, [authChecked]);
+  if (!authChecked) {
+    return (
+      <div className="boot">
+        {bootSlow ? (
+          <div className="boot__hint">
+            <p>Still loading? Cloud Agent port previews often stop at an <strong>access token</strong> page first.</p>
+            <p>
+              In Cursor, open this agent run → <strong>Ports</strong> (5173) → copy the access token, submit it on the
+              preview login screen, then hard-refresh (Ctrl+Shift+R).
+            </p>
+            <p>
+              Or use the built app on port <strong>8787</strong> (<code>npm run preview:cloud</code>) and forward that port instead.
+            </p>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   return user ? <Shell /> : <SignIn />;
 }
