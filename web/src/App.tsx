@@ -14,6 +14,7 @@ import { SearchModal } from './components/modals/SearchModal';
 import { ConfigLayer } from './components/config/ConfigLayer';
 import { TasksView } from './components/config/TasksView';
 import { useConfigUI } from './configStore';
+import { loadEnsParent } from './lib/ensParent';
 const DeskView = lazy(() => import('./desk/DeskView').then((m) => ({ default: m.DeskView })));
 
 function Shell() {
@@ -26,6 +27,7 @@ function Shell() {
 
   useEffect(() => {
     const st = useStore.getState();
+    loadEnsParent().catch(console.error);
     st.loadBots().catch(console.error);
     st.loadComputer().catch(console.error);
     const stop = startEvents();

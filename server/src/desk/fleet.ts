@@ -2,7 +2,7 @@ import { readAgentTexts, publishRecords } from '../ens/sepolia.js';
 import { desk, ROLES, type Role } from './config.js';
 import { accountFor, agentMayEdit, consentValid, hcs14, signConsent } from './identity.js';
 import { loadFleet, saveFleet } from './store.js';
-import { botByDeskRole, botsWithIdentity, findBotByEnsName, consentOkForRecord } from './botFleet.js';
+import { botByDeskRole, botsWithIdentity, findBotByEnsName, findBotByEnsNameForUser, consentOkForRecord } from './botFleet.js';
 
 export type AgentRecord = {
   /** Set when this record is backed by a Tribe bot (Doug, etc.). */
@@ -109,7 +109,7 @@ export type Resolved = AgentRecord & { source: 'sepolia' | 'fleet'; consentOk: b
 export async function resolveName(name: string, userId?: string): Promise<Resolved | null> {
   ensureFleet();
   const norm = name.toLowerCase().replace(/\.$/, '');
-  const fromEnsBot = findBotByEnsName(norm);
+  const fromEnsBot = userId ? findBotByEnsNameForUser(userId, norm) : findBotByEnsName(norm);
   if (fromEnsBot) {
     const chain = desk.ensLive ? await readAgentTexts(fromEnsBot.name) : null;
     const record = chain ? { ...fromEnsBot, ...chain, onSepolia: true } : fromEnsBot;

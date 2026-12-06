@@ -315,7 +315,8 @@ export function DeskView() {
               <span className="desk__card-icon">
                 <AgentRoleIcon role={a.role} size={44} title={a.displayName ?? a.role} />
               </span>
-              <strong>{a.displayName ?? a.name}</strong>
+              <strong>{a.name}</strong>
+              {a.displayName && a.displayName !== a.role ? <span className="desk__card-alias">{a.displayName}</span> : null}
               <span className="desk__ens-line">
                 <EnsNameLink name={a.name} markSize={13} className="desk__ens-link" onClick={(e) => e.stopPropagation()} />
                 {a.onSepolia ? <span className="desk__badge">on Sepolia</span> : null}
@@ -341,7 +342,9 @@ export function DeskView() {
           <ul>
             {state!.bots.map((b) => (
               <li key={b.id}>
-                <strong>{b.name}</strong> {b.label && `· ${b.label}`}
+                <strong>{b.ensName || b.name}</strong>
+                {b.ensName && b.name !== b.ensName ? <span className="desk__card-alias">{b.name}</span> : null}
+                {b.label ? <span className="desk__card-alias">{b.label}</span> : null}
                 {b.ensName ? (
                   <span className="desk__ens-line">
                     <EnsNameLink name={b.ensName} markSize={14} className="desk__ens-link" />

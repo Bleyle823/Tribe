@@ -16,6 +16,23 @@ export function fullEnsName(subname: string): string {
   return label ? `${label}.${desk.parent}` : '';
 }
 
+/** ENS name shown in UI and published for desk roles (matches Sepolia labels like researcher.bleyleteam.eth). */
+export function discoverableEnsName(row: {
+  ens_subname?: string;
+  desk_role?: string;
+  is_primary?: number | boolean;
+}): string {
+  const deskRole = (row.desk_role ?? '') as DeskRoleField;
+  if (deskRole && ROLES.includes(deskRole as Role)) {
+    return `${deskRole}.${desk.parent}`;
+  }
+  if (row.is_primary) {
+    const sub = normalizeSubname(env.primaryBotName) || 'doug';
+    return `${sub}.${desk.parent}`;
+  }
+  return fullEnsName(row.ens_subname ?? '');
+}
+
 function provisionalAccount(botId: string) {
   const n = Number.parseInt(botId.replace(/\D/g, '').slice(-7) || '1', 10) % 9_000_000;
   return `0.0.${8_000_000 + n}`;
@@ -29,7 +46,7 @@ export function buildRecordFromBot(row: {
   hedera_account?: string;
   desk_role?: string;
 }): AgentRecord | null {
-  const ensName = fullEnsName(row.ens_subname ?? '');
+  const ensName = discoverableEnsName(row);
   const deskRole = (row.desk_role ?? '') as DeskRoleField;
   if (!ensName && !deskRole && !row.hedera_account) return null;
   const account = (row.hedera_account ?? '').trim() || provisionalAccount(row.id);
@@ -91,6 +108,30 @@ export function findBotByEnsName(ensName: string): AgentRecord | null {
   return row ? buildRecordFromBot(row) : null;
 }
 
+/** Resolve a full ENS name to this user's bot (desk roles use canonical Sepolia labels). */
+export function findBotByEnsNameForUser(userId: string, ensName: string): AgentRecord | null {
+  const norm = ensName.toLowerCase().replace(/\.$/, '');
+  const parent = `.${desk.parent}`;
+  if (!norm.endsWith(parent)) return null;
+  const sub = norm.slice(0, -parent.length);
+  const role = ROLES.find((r) => r === sub);
+  if (role) {
+    const fromRole = botByDeskRole(userId, role);
+    if (fromRole) return fromRole;
+  }
+  const primarySub = normalizeSubname(env.primaryBotName) || 'doug';
+  if (sub === primarySub) {
+    const primary = db.prepare(
+      `SELECT * FROM bots WHERE user_id=? AND is_primary=1 AND COALESCE(hidden,0)=0 LIMIT 1`,
+    ).get(userId) as any;
+    if (primary) return buildRecordFromBot(primary);
+  }
+  const row = db.prepare(
+    `SELECT * FROM bots WHERE user_id=? AND lower(ens_subname)=? AND COALESCE(hidden,0)=0 LIMIT 1`,
+  ).get(userId, sub) as any;
+  return row ? buildRecordFromBot(row) : null;
+}
+
 /** Legacy desk_fleet rows when no bot is assigned to a pipeline role. */
 export function legacyRecord(role: Role): AgentRecord | null {
   return loadFleet<AgentRecord>(role);
@@ -127,8 +168,8 @@ export function patchBotIdentity(
   if (!finalEns && deskRole && ROLES.includes(deskRole as Role)) finalEns = normalizeSubname(deskRole);
   if (finalEns) {
     const clashEns = db.prepare(
-      `SELECT id FROM bots WHERE lower(ens_subname)=? AND id<>? LIMIT 1`,
-    ).get(finalEns, botId) as { id: string } | undefined;
+      `SELECT id FROM bots WHERE user_id=? AND lower(ens_subname)=? AND id<>? LIMIT 1`,
+    ).get(row.user_id, finalEns, botId) as { id: string } | undefined;
     if (clashEns) throw new Error(`ENS subname ${finalEns} is already taken`);
   }
   db.prepare('UPDATE bots SET ens_subname=?, hedera_account=?, desk_role=?, description=COALESCE(?, description), updated_at=? WHERE id=?').run(
@@ -149,19 +190,57 @@ export function consentOkForRecord(record: AgentRecord): boolean {
   return record.accounts.every((a) => consentValid(record.role, a.id, a.consent, record.botId));
 }
 
-function subnameTaken(sub: string, exceptBotId: string): boolean {
+function subnameTaken(userId: string, sub: string, exceptBotId: string): boolean {
   if (!sub) return true;
-  return !!db.prepare(`SELECT id FROM bots WHERE lower(ens_subname)=? AND id<>? LIMIT 1`).get(sub, exceptBotId);
+  return !!db.prepare(
+    `SELECT id FROM bots WHERE user_id=? AND lower(ens_subname)=? AND id<>? LIMIT 1`,
+  ).get(userId, sub, exceptBotId);
 }
 
-/** Pick a global-unique ens_subname; suffix with a bot id fragment on clash. */
-function allocateSubname(preferred: string, botId: string): string | null {
+function canonicalSubnameForRow(r: {
+  desk_role?: string;
+  is_primary?: number;
+  ens_subname?: string;
+}): string | null {
+  const deskRole = (r.desk_role ?? '') as DeskRoleField;
+  if (deskRole && ROLES.includes(deskRole as Role)) return deskRole;
+  if (r.is_primary) return normalizeSubname(env.primaryBotName) || 'doug';
+  return null;
+}
+
+/** Desk roles and the primary bot use canonical Sepolia labels; fix legacy suffixed subnames. */
+export function reconcileEnsSubnamesForUser(userId: string) {
+  const rows = db.prepare(
+    `SELECT id, desk_role, is_primary, ens_subname FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0`,
+  ).all(userId) as { id: string; desk_role: string; is_primary: number; ens_subname: string }[];
+  const ts = Date.now();
+  for (const r of rows) {
+    const want = canonicalSubnameForRow(r);
+    if (!want) continue;
+    const have = normalizeSubname(r.ens_subname ?? '');
+    if (have === want) continue;
+    if (subnameTaken(userId, want, r.id)) {
+      const other = db.prepare(
+        `SELECT id FROM bots WHERE user_id=? AND lower(ens_subname)=? AND id<>? LIMIT 1`,
+      ).get(userId, want, r.id) as { id: string } | undefined;
+      if (other) {
+        const displaced = db.prepare('SELECT * FROM bots WHERE id=?').get(other.id) as any;
+        const alt = allocateSubname(userId, displaced.name || displaced.desk_role || 'agent', displaced.id);
+        if (alt) db.prepare('UPDATE bots SET ens_subname=?, updated_at=? WHERE id=?').run(alt, ts, displaced.id);
+      }
+    }
+    db.prepare('UPDATE bots SET ens_subname=?, updated_at=? WHERE id=?').run(want, ts, r.id);
+  }
+}
+
+/** Pick a user-unique ens_subname; suffix with a bot id fragment on clash. */
+function allocateSubname(userId: string, preferred: string, botId: string): string | null {
   const base = normalizeSubname(preferred);
   if (!base) return null;
   const shortId = botId.replace(/^bot_/i, '').toLowerCase().slice(0, 6);
   const candidates = shortId && shortId !== base ? [base, `${base}-${shortId}`.slice(0, 32)] : [base];
   for (const c of candidates) {
-    if (!subnameTaken(c, botId)) return c;
+    if (!subnameTaken(userId, c, botId)) return c;
   }
   return null;
 }
@@ -173,6 +252,7 @@ export function ensureEnsSubnamesForAllUsers() {
 }
 
 export function ensureEnsSubnamesForUser(userId: string) {
+  reconcileEnsSubnamesForUser(userId);
   const rows = db.prepare(
     `SELECT id, name, is_primary, desk_role, ens_subname FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0`,
   ).all(userId) as { id: string; name: string; is_primary: number; desk_role: string; ens_subname: string }[];
@@ -187,7 +267,7 @@ export function ensureEnsSubnamesForUser(userId: string) {
     } else {
       preferred = r.name;
     }
-    const sub = allocateSubname(preferred, r.id);
+    const sub = allocateSubname(userId, preferred, r.id);
     if (!sub) continue;
     db.prepare('UPDATE bots SET ens_subname=?, updated_at=? WHERE id=?').run(sub, ts, r.id);
   }

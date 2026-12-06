@@ -87,6 +87,12 @@
 .desk__ens-link { font-size: 12px; }
 .desk__resolve-source { opacity: 0.75; font-size: 12px; margin-left: 4px; }
 .desk__resolve dd { margin: 0; }
+.desk__card-alias {
+  display: block;
+  font-size: 0.85em;
+  font-weight: 400;
+  opacity: 0.8;
+}
 .desk__ens-line { display: inline-flex; align-items: center; gap: 6px; }
 .desk__ens-line--muted { opacity: 0.75; }
 .desk__section-title--ens { display: flex; align-items: center; gap: 8px; }

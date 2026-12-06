@@ -1,7 +1,7 @@
 import { db, now } from './db.js';
 import { hub } from './lib/hub.js';
 import type { Bot, DeskRole, LiveState, Row, RowBody, RowKind, Routine, Task } from './types.js';
-import { buildRecordFromBot, ensureEnsSubnamesForUser, fullEnsName, identityFieldsFromRow } from './desk/botFleet.js';
+import { buildRecordFromBot, discoverableEnsName, ensureEnsSubnamesForUser, identityFieldsFromRow } from './desk/botFleet.js';
 import { desk } from './desk/config.js';
 import { readAgentTexts } from './ens/sepolia.js';
 import { Cron } from 'croner';
@@ -42,7 +42,7 @@ export function toBot(r: any): Bot {
     lastActivityAt: last?.created_at ?? r.updated_at,
     createdAt: r.created_at,
     ensSubname: r.ens_subname ?? '',
-    ensName: fullEnsName(r.ens_subname ?? ''),
+    ensName: discoverableEnsName(r),
     hederaAccount: r.hedera_account ?? '',
     deskRole: (r.desk_role ?? '') as DeskRole,
     hcs14: buildRecordFromBot(r)?.hcs14 ?? '',
