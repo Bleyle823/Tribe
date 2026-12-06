@@ -1,5 +1,6 @@
 import { addEnsContracts } from '@ensdomains/ensjs';
-import { createPublicClient, createWalletClient, http, keccak256, toBytes, type Hex } from 'viem';
+import { setRecords } from '@ensdomains/ensjs/wallet/v2';
+import { createPublicClient, createWalletClient, http, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { normalize } from 'viem/ens';
 import { sepolia } from 'viem/chains';
@@ -9,34 +10,11 @@ import { resolverForName } from './lookup.js';
 
 const chain = addEnsContracts(sepolia);
 
-const PERMISSIONED_RESOLVER_ABI = [
-  {
-    type: 'function',
-    name: 'setText',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'node', type: 'bytes32' },
-      { name: 'key', type: 'string' },
-      { name: 'value', type: 'string' },
-    ],
-    outputs: [],
-  },
-] as const;
-
 /** ENS global keys + Tribe agent fields (see README / fleet.buildRecord). */
 export type AgentTextPair = [key: string, value: string];
 
 export function publicClient() {
   return createPublicClient({ chain, transport: http(desk.sepoliaRpc) });
-}
-
-function namehash(name: string): Hex {
-  let node = `0x${'00'.repeat(32)}` as Hex;
-  for (const label of name.split('.').reverse()) {
-    if (!label) continue;
-    node = keccak256(new Uint8Array([...toBytes(node), ...toBytes(keccak256(toBytes(label)))])) as Hex;
-  }
-  return node;
 }
 
 function recordToTexts(rec: AgentRecord): AgentTextPair[] {
@@ -64,7 +42,7 @@ function recordToTexts(rec: AgentRecord): AgentTextPair[] {
   return out;
 }
 
-/** Read Tribe agent text records from Sepolia (Permissioned or Public resolver via Universal Resolver). */
+/** Read Tribe agent text records from Sepolia (Universal Resolver + parent Permissioned Resolver). */
 export async function readAgentTexts(fullName: string): Promise<Partial<AgentRecord> | null> {
   if (!desk.ensLive) return null;
   try {
@@ -72,9 +50,9 @@ export async function readAgentTexts(fullName: string): Promise<Partial<AgentRec
     const client = publicClient();
     const text = (key: string) => client.getEnsText({ name, key });
     const hederaAccount = await text('hedera-account');
-    if (!hederaAccount) return null;
-    const [description, endpoint, agentId, x402Url, a2aUrl, mcpUrl, asset, topic, url] = await Promise.all([
-      text('description'),
+    const description = await text('description');
+    if (!hederaAccount && !description) return null;
+    const [endpoint, agentId, x402Url, a2aUrl, mcpUrl, asset, topic, url] = await Promise.all([
       text('endpoint'),
       text('agent-id'),
       text('x402-url'),
@@ -85,7 +63,7 @@ export async function readAgentTexts(fullName: string): Promise<Partial<AgentRec
       text('url'),
     ]);
     return {
-      hederaAccount,
+      hederaAccount: hederaAccount || undefined,
       description: description || undefined,
       endpoint: endpoint || url || undefined,
       hcs14: agentId || undefined,
@@ -110,6 +88,10 @@ export async function effectiveResolver(record?: AgentRecord): Promise<Hex | nul
   return null;
 }
 
+/**
+ * Write agent profiles on Sepolia using ENSv2 Permissioned Resolver setters (DNS-encoded names).
+ * Subnames such as researcher.parent.eth do not need a separate registry `register` call.
+ */
 export async function publishRecords(records: AgentRecord[]): Promise<{ published: boolean; txs: number; reason: string }> {
   const key = process.env.SEPOLIA_PRIVATE_KEY?.trim();
   if (!desk.ensLive || !key) {
@@ -119,26 +101,25 @@ export async function publishRecords(records: AgentRecord[]): Promise<{ publishe
   if (!resolver) {
     return { published: false, txs: 0, reason: 'Set ENS_RESOLVER or ensure the parent name has a resolver on Sepolia.' };
   }
-  const account = privateKeyToAccount(key as Hex);
+  const pk = (key.startsWith('0x') ? key : `0x${key}`) as Hex;
+  const account = privateKeyToAccount(pk);
   const wallet = createWalletClient({ account, chain, transport: http(desk.sepoliaRpc) });
   let txs = 0;
   for (const rec of records) {
-    const node = namehash(normalize(rec.name));
-    for (const [keyName, value] of recordToTexts(rec)) {
-      await wallet.writeContract({
-        address: resolver,
-        abi: PERMISSIONED_RESOLVER_ABI,
-        functionName: 'setText',
-        args: [node, keyName, value],
-      });
-      txs++;
-    }
+    const texts = recordToTexts(rec).map(([keyName, value]) => ({ key: keyName, value }));
+    if (!texts.length) continue;
+    await setRecords(wallet, {
+      name: normalize(rec.name),
+      resolverAddress: resolver,
+      texts,
+    });
+    txs++;
   }
   return {
     published: txs > 0,
     txs,
     reason: txs
-      ? `Submitted ${txs} setText transactions from ${account.address} on Sepolia.`
+      ? `Submitted ${txs} resolver record batch(es) from ${account.address} on Sepolia (ENSv2).`
       : 'No records to publish.',
   };
 }

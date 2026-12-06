@@ -1,11 +1,10 @@
 import { addEnsContracts } from '@ensdomains/ensjs';
-import { createSubname } from '@ensdomains/ensjs/wallet/v2';
-import { getNameRegistries, getOwner } from '@ensdomains/ensjs/public/v2';
+import { setRecords } from '@ensdomains/ensjs/wallet/v2';
+import { getOwner } from '@ensdomains/ensjs/public/v2';
 import {
   createPublicClient,
   createWalletClient,
   http,
-  zeroAddress,
   type Address,
   type Hex,
 } from 'viem';
@@ -13,26 +12,16 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { normalize } from 'viem/ens';
 import { sepolia } from 'viem/chains';
 import { desk } from '../desk/config.js';
-import { resolverForName } from './lookup.js';
+import { effectiveResolver, publicClient } from './sepolia.js';
 
 export const DESK_SUBNAME_LABELS = ['researcher', 'scout', 'cfo'] as const;
 
-/** Parent's user registry on Sepolia (ENSv2). */
-export async function parentRegistryAddress(parent = desk.parent): Promise<Address | null> {
-  const chain = addEnsContracts(sepolia);
-  const client = createPublicClient({ chain, transport: http(desk.sepoliaRpc) });
-  const registries = await getNameRegistries(client, { name: normalize(parent) });
-  const last = registries.filter((a) => a !== zeroAddress).at(-1);
-  return last ?? null;
-}
-
 export async function subnameOnChainStatus(label: string, parent = desk.parent) {
-  const full = `${label}.${parent}`;
-  const chain = addEnsContracts(sepolia);
-  const client = createPublicClient({ chain, transport: http(desk.sepoliaRpc) });
-  const owner = await getOwner(client, { name: normalize(full) });
-  const exists = owner !== zeroAddress;
-  return { label, full, exists, owner };
+  const full = normalize(`${label}.${parent}`);
+  const client = publicClient();
+  const description = await client.getEnsText({ name: full, key: 'description' }).catch(() => null);
+  const hedera = await client.getEnsText({ name: full, key: 'hedera-account' }).catch(() => null);
+  return { label, full, exists: !!(description || hedera), hasDescription: !!description, hasHedera: !!hedera };
 }
 
 export type CreateSubnamesResult = {
@@ -41,32 +30,28 @@ export type CreateSubnamesResult = {
   failed: { label: string; error: string }[];
   parentOwner: Address;
   publisher: Address;
-  registryAddress: Address | null;
+  mode: 'ensv2-resolver-records';
 };
 
 /**
- * Register desk subnames under ENS_PARENT on Sepolia (ENSv2 `register` on the parent registry).
- * Requires SEPOLIA_PRIVATE_KEY to be a wallet with registrar permission on the parent (typically the name owner).
+ * ENSv2: desk subnames as resolver data under ENS_PARENT (no UserRegistry `register`).
+ * Requires SEPOLIA_PRIVATE_KEY for a wallet that may set text on the parent's Permissioned Resolver.
  */
 export async function createDeskSubnames(
   labels: string[] = [...DESK_SUBNAME_LABELS],
 ): Promise<CreateSubnamesResult> {
   const key = process.env.SEPOLIA_PRIVATE_KEY?.trim();
   if (!key) throw new Error('SEPOLIA_PRIVATE_KEY is not set');
-  const account = privateKeyToAccount((key.startsWith('0x') ? key : `0x${key}`) as Hex);
+  const pk = (key.startsWith('0x') ? key : `0x${key}`) as Hex;
+  const account = privateKeyToAccount(pk);
   const chain = addEnsContracts(sepolia);
   const transport = http(desk.sepoliaRpc);
-  const publicClient = createPublicClient({ chain, transport });
+  const pub = createPublicClient({ chain, transport });
   const wallet = createWalletClient({ account, chain, transport });
   const parent = normalize(desk.parent);
-  const parentOwner = await getOwner(publicClient, { name: parent });
-  const registryAddress = await parentRegistryAddress(parent);
-  if (!registryAddress) throw new Error(`Could not find ENSv2 registry for ${parent}`);
-  const resolver =
-    (process.env.ENS_RESOLVER?.trim() as Address | undefined) ||
-    ((await resolverForName(parent)) as Address | null) ||
-    zeroAddress;
-  if (resolver === zeroAddress) throw new Error('No resolver for parent; set ENS_RESOLVER or fix parent on Sepolia');
+  const parentOwner = await getOwner(pub, { name: parent });
+  const resolver = await effectiveResolver();
+  if (!resolver) throw new Error('No resolver for ENS_PARENT on Sepolia');
 
   const result: CreateSubnamesResult = {
     created: [],
@@ -74,7 +59,7 @@ export async function createDeskSubnames(
     failed: [],
     parentOwner,
     publisher: account.address,
-    registryAddress,
+    mode: 'ensv2-resolver-records',
   };
 
   for (const raw of labels) {
@@ -85,19 +70,17 @@ export async function createDeskSubnames(
       result.skipped.push(status.full);
       continue;
     }
+    const full = status.full;
     try {
-      const hash = await createSubname(wallet, {
-        registryAddress,
-        label,
-        owner: account.address,
-        subregistryAddress: zeroAddress,
+      const hash = await setRecords(wallet, {
+        name: full,
         resolverAddress: resolver,
-        roleBitmap: 0n,
+        texts: [{ key: 'description', value: `Tribe ${label}` }],
       });
-      await publicClient.waitForTransactionReceipt({ hash });
-      result.created.push(`${label}.${desk.parent}`);
+      await pub.waitForTransactionReceipt({ hash });
+      result.created.push(full);
     } catch (e) {
-      result.failed.push({ label, error: (e as Error).message?.slice(0, 200) ?? 'register failed' });
+      result.failed.push({ label, error: (e as Error).message?.slice(0, 200) ?? 'setRecords failed' });
     }
   }
   return result;

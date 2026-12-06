@@ -21,9 +21,9 @@ SERVER_URL=https://your-api.example.com
 
 Tribe publishes text for names like `researcher.bleyleteam.eth`. Those labels must exist on Sepolia first.
 
-### Option A — Tribe script / API (ENSv2)
+### Option A — Tribe script / API (ENSv2 resolver records)
 
-`SEPOLIA_PRIVATE_KEY` **must be the wallet that owns `bleyleteam.eth`** (see owner on [sepolia.app](https://sepolia.app/ens/name/bleyleteam.eth)). A different “publish” wallet will get `register` reverts.
+On ENSv2 Sepolia, desk subnames can be **resolver data** under your parent (no separate `register` tx). `SEPOLIA_PRIVATE_KEY` **must control text on the parent’s Permissioned Resolver** — typically the wallet that owns `bleyleteam.eth` ([sepolia.app](https://sepolia.app/ens/name/bleyleteam.eth)).
 
 ```bash
 cd server && npx tsx scripts/ens-create-desk-subnames.ts
