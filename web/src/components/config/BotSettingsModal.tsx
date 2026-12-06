@@ -3,6 +3,7 @@ import type { AvatarColor, AvatarShape, Bot, DeskRole, Memory, Routine, Skill } 
 import { BotAvatar, BotAvatarFor, PICKER_SHAPES } from '../../avatar/BotAvatar';
 import { COLOR_ORDER, botVars, palette } from '../../lib/colors';
 import { configApi, type BotSettingsBundle } from '../../lib/configApi';
+import { ensParentFallback, loadEnsParent } from '../../lib/ensParent';
 import { useConfigUI, useVersion, type BotSettingsTab } from '../../configStore';
 import { useStore } from '../../store';
 import { Icon } from '../Icon';
@@ -110,7 +111,9 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const [picker, setPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  const [ensParent, setEnsParent] = useState(ensParentFallback);
   useEffect(() => { setDraft(draftOf(bot)); }, [bot.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadEnsParent().then(setEnsParent); }, []);
 
   const base = draftOf(bot);
   const changed = (Object.keys(draft) as (keyof Draft)[]).filter((k) => draft[k] !== base[k]);
@@ -179,7 +182,7 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
           <EnsMark size={18} title="ENS" />
           ENS and Hedera
         </div>
-        <Field label="ENS subname" htmlFor="cfg-ens" hint={bot.ensName ? `Resolves as ${bot.ensName} on the desk and in hire-by-ENS.` : 'Parent name comes from ENS_PARENT on the server.'}>
+        <Field label="ENS subname" htmlFor="cfg-ens" hint={bot.ensName ? `Resolves as ${bot.ensName} on the desk and in hire-by-ENS.` : `Parent is ${ensParent} (ENS_PARENT).`}>
           <input id="cfg-ens" className="text-input" value={draft.ensSubname} placeholder="doug" onChange={(e) => put('ensSubname', e.target.value)} />
           {bot.ensName ? <p className="cfg-ens-preview"><EnsNameLink name={bot.ensName} markSize={14} /></p> : null}
         </Field>

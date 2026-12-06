@@ -60,7 +60,7 @@ export function ChatView() {
         </span>
         <div className="chat__header-right">
           {hasWeb3Identity(bot) && bot.ensName ? (
-            <EnsNameLink name={bot.ensName} markSize={16} className="chat__web3-pill" />
+            <EnsNameLink name={bot.ensName} className="chat__web3-pill ens-name-link" markSize={16} />
           ) : (
             <button type="button" className="icon-btn icon-btn--bordered" onClick={() => useConfigUI.getState().setView('desk')} aria-label="Open Web3 Desk" title="Web3 Desk (⌘⇧D)">
               <Glyph name="desk" size={16} opacity={0.66} />

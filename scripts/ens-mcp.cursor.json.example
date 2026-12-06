@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ens-mcp": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/to/ens-mcp", "run", "main.py"],
+      "env": {
+        "THEGRAPH_API_KEY": "your_thegraph_api_key"
+      }
+    }
+  }
+}

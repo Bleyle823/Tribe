@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { desk } from './config.js';
 import { decide, type Scenario } from './decide.js';
+import { ensChainStatus } from '../ens/config.js';
+import { createDeskSubnames, subnameOnChainStatus, DESK_SUBNAME_LABELS } from '../ens/subnames.js';
 import { agentRecordJson, deskPipelineResolved, editRecord, publishToSepolia, resolveName, recordOf } from './fleet.js';
 import { ensureEnsSubnamesForUser } from './botFleet.js';
 import { recordForBotId } from './botFleet.js';
@@ -18,6 +20,16 @@ deskApi.use('*', requireUser);
 
 deskApi.get('/plugins', (c) => c.json({ plugins: listPlugins() }));
 
+deskApi.get('/ens/status', async (c) => c.json(await ensChainStatus()));
+
+deskApi.get('/ens/subnames', async (c) => {
+  const labels = [...DESK_SUBNAME_LABELS];
+  const rows = await Promise.all(labels.map((l) => subnameOnChainStatus(l)));
+  return c.json({ parent: desk.parent, subnames: rows });
+});
+
+deskApi.post('/ens/subnames', async (c) => c.json(await createDeskSubnames()));
+
 deskApi.get('/state', async (c) => {
   const user = c.get('user');
   ensureEnsSubnamesForUser(user.id);
@@ -27,6 +39,7 @@ deskApi.get('/state', async (c) => {
     dry: desk.dry,
     ensLive: desk.ensLive,
     parent: desk.parent,
+    ens: await ensChainStatus(),
     bots: listBots(user.id).map((b) => ({
       id: b.id,
       name: b.name,
@@ -84,6 +97,12 @@ deskApi.post('/publish', async (c) => {
   return c.json(await publishToSepolia(user.id));
 });
 
+deskApi.post('/ens/publish', async (c) => {
+  const user = c.get('user');
+  ensureEnsSubnamesForUser(user.id);
+  return c.json(await publishToSepolia(user.id));
+});
+
 deskApi.post('/sync-ens', async (c) => {
   const user = c.get('user');
   ensureEnsSubnamesForUser(user.id);
@@ -113,7 +132,16 @@ deskApi.post('/hire', async (c) => {
       brief: 'HBAR holds the strike into the close. The rule reads that as YES.',
     }),
   });
-  return c.json({ resolved: { name: resolved.name, payTo: resolved.hederaAccount, asset: resolved.asset, endpoint: resolved.x402Url, source: resolved.source }, brief });
+  return c.json({
+    resolved: {
+      name: resolved.name,
+      payTo: resolved.hederaAccount,
+      asset: resolved.asset,
+      endpoint: resolved.x402Url,
+      source: resolved.source,
+    },
+    brief,
+  });
 });
 
 deskApi.get('/a2a/bot/:botId', (c) => {

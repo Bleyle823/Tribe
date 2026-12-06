@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ReactNode } from 'react';
 import { ensExplorerNameUrl } from '../lib/identityLinks';
 
 /** Official ENS mark (blue). Source: ens-mark-Blue.svg */
@@ -32,40 +32,55 @@ export function EnsLabel({
   children,
   markSize = 16,
   className,
+  href,
 }: {
   children: ReactNode;
   markSize?: number;
   className?: string;
+  /** Full ENS name — when set, label links to Sepolia ENS explorer. */
+  href?: string;
 }) {
-  return (
-    <span className={`ens-label${className ? ` ${className}` : ''}`}>
+  const inner = (
+    <>
       <EnsMark size={markSize} title="ENS" />
       <span>{children}</span>
-    </span>
+    </>
   );
+  if (href?.includes('.')) {
+    return (
+      <a
+        className={`ens-label ens-label--link${className ? ` ${className}` : ''}`}
+        href={ensExplorerNameUrl(href)}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={`View ${href} on Sepolia`}
+      >
+        {inner}
+      </a>
+    );
+  }
+  return <span className={`ens-label${className ? ` ${className}` : ''}`}>{inner}</span>;
 }
 
+/** Clickable ENS name with mark (opens Sepolia ENS explorer). */
 export function EnsNameLink({
   name,
   className,
-  markSize = 16,
-  onClick,
+  markSize = 14,
+  ...rest
 }: {
   name: string;
-  className?: string;
   markSize?: number;
-  /** Optional handler; default opens ENS explorer in a new tab. */
-  onClick?: (e: MouseEvent) => void;
-}) {
-  const href = ensExplorerNameUrl(name);
+} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'children'>) {
+  if (!name.trim()) return null;
   return (
     <a
       className={`ens-name-link${className ? ` ${className}` : ''}`}
-      href={href}
+      href={ensExplorerNameUrl(name)}
       target="_blank"
       rel="noopener noreferrer"
       title={`View ${name} on ENS`}
-      onClick={onClick}
+      {...rest}
     >
       <EnsMark size={markSize} title="ENS" />
       <span>{name}</span>

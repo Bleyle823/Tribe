@@ -1,3 +1,4 @@
+import { readAgentTexts, publishRecords } from '../ens/sepolia.js';
 import { desk, ROLES, type Role } from './config.js';
 import { accountFor, agentMayEdit, consentValid, hcs14, signConsent } from './identity.js';
 import { loadFleet, saveFleet } from './store.js';
@@ -110,14 +111,14 @@ export async function resolveName(name: string, userId?: string): Promise<Resolv
   const norm = name.toLowerCase().replace(/\.$/, '');
   const fromEnsBot = findBotByEnsName(norm);
   if (fromEnsBot) {
-    const chain = desk.ensLive ? await readSepolia(fromEnsBot.name) : null;
+    const chain = desk.ensLive ? await readAgentTexts(fromEnsBot.name) : null;
     const record = chain ? { ...fromEnsBot, ...chain, onSepolia: true } : fromEnsBot;
     return { ...record, source: chain ? 'sepolia' : 'fleet', consentOk: consentOkForRecord(record) };
   }
   const role = ROLES.find((r) => norm === `${r}.${desk.parent}` || norm === r);
   if (!role) return null;
   const local = recordOf(role, userId);
-  const chain = desk.ensLive ? await readSepolia(local.name) : null;
+  const chain = desk.ensLive ? await readAgentTexts(local.name) : null;
   const record = chain ? { ...local, ...chain, onSepolia: true } : local;
   const consentOk = consentOkForRecord(record);
   return { ...record, source: chain ? 'sepolia' : 'fleet', consentOk };
@@ -169,7 +170,7 @@ async function enrichWithSepolia(records: AgentRecord[]): Promise<AgentRecord[]>
   if (!desk.ensLive) return records;
   return Promise.all(
     records.map(async (rec) => {
-      const chain = await readSepolia(rec.name);
+      const chain = await readAgentTexts(rec.name);
       return chain ? { ...rec, ...chain, onSepolia: true } : rec;
     }),
   );
@@ -201,86 +202,28 @@ export function agentRecordJson(rec: AgentRecord, pose?: { pose: string; line: s
 
 export { fullEnsName, normalizeSubname, buildRecordFromBot, patchBotIdentity } from './botFleet.js';
 
-async function readSepolia(name: string): Promise<Partial<AgentRecord> | null> {
-  try {
-    const { createPublicClient, http } = await import('viem');
-    const { sepolia } = await import('viem/chains');
-    const client = createPublicClient({ chain: sepolia, transport: http(desk.sepoliaRpc) });
-    const text = (key: string) => client.getEnsText({ name, key });
-    const hederaAccount = await text('hedera-account');
-    if (!hederaAccount) return null;
-    const [description, endpoint, agentId, x402Url, a2aUrl, mcpUrl, asset, topic] = await Promise.all([
-      text('description'),
-      text('endpoint'),
-      text('agent-id'),
-      text('x402-url'),
-      text('a2a'),
-      text('mcp'),
-      text('pay-asset'),
-      text('hcs-topic'),
-    ]);
-    return {
-      hederaAccount,
-      description: description || undefined,
-      endpoint: endpoint || undefined,
-      hcs14: agentId || undefined,
-      x402Url: x402Url || undefined,
-      a2aUrl: a2aUrl || undefined,
-      mcpUrl: mcpUrl || undefined,
-      asset: asset || undefined,
-      hcsTopic: topic || undefined,
-    };
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Write the fleet's text records to Sepolia when ENS_LIVE=1 and SEPOLIA_PRIVATE_KEY is set.
- * Without those, the subtree still exists in the desk and resolve() serves it.
+ * Write agent text records to Sepolia for the desk fleet and every bot on this account with an ENS name.
  */
-export async function publishToSepolia(userId: string): Promise<{ published: boolean; reason: string; names: string[] }> {
-  const key = process.env.SEPOLIA_PRIVATE_KEY;
-  const resolver = process.env.ENS_RESOLVER ?? '';
-  if (!desk.ensLive || !key) {
-    return { published: false, reason: 'Set ENS_LIVE=1 and SEPOLIA_PRIVATE_KEY to write the subtree on Sepolia. Resolve still serves the fleet.', names: [] };
-  }
-  if (!/^0x[0-9a-fA-F]{40}$/.test(resolver) || /^0x0{40}$/i.test(resolver)) {
-    return { published: false, reason: 'Set ENS_RESOLVER to the Permissioned Resolver. Records stay on the fleet until then.', names: [] };
-  }
-  const { createWalletClient, http, keccak256, toBytes } = await import('viem');
-  const { privateKeyToAccount } = await import('viem/accounts');
-  const { sepolia } = await import('viem/chains');
-  const hashName = (name: string) => {
-    let node = `0x${'00'.repeat(32)}` as `0x${string}`;
-    for (const label of name.split('.').reverse()) {
-      if (!label) continue;
-      node = keccak256(new Uint8Array([...toBytes(node), ...toBytes(keccak256(toBytes(label)))])) as `0x${string}`;
-    }
-    return node;
+export async function publishToSepolia(userId?: string): Promise<{ published: boolean; reason: string; txs?: number; names: string[] }> {
+  const records: AgentRecord[] = [];
+  const seen = new Set<string>();
+  const add = (r: AgentRecord) => {
+    if (seen.has(r.name)) return;
+    seen.add(r.name);
+    records.push(r);
   };
-  const account = privateKeyToAccount(key as `0x${string}`);
-  const wallet = createWalletClient({ account, chain: sepolia, transport: http(desk.sepoliaRpc) });
-  const records = recordsToPublish(userId);
-  let wrote = 0;
-  for (const rec of records) {
-    for (const [keyName, value] of textRecordPairs(rec)) {
-      if (!value) continue;
-      await wallet.writeContract({
-        address: resolver as `0x${string}`,
-        abi: [{ type: 'function', name: 'setText', stateMutability: 'nonpayable', inputs: [{ name: 'node', type: 'bytes32' }, { name: 'key', type: 'string' }, { name: 'value', type: 'string' }], outputs: [] }],
-        functionName: 'setText',
-        args: [hashName(rec.name), keyName, value],
-      });
-      wrote++;
-    }
-    if (rec.role && ROLES.includes(rec.role)) {
-      saveFleet(rec.role, { ...rec, onSepolia: true });
-    }
+  if (userId) {
+    for (const r of teamAgents(userId)) add(r);
+  } else {
+    ensureFleet();
+    for (const role of ROLES) add(recordOf(role));
   }
+  const result = await publishRecords(records);
   return {
-    published: wrote > 0,
-    reason: `Submitted ${wrote} setText calls for ${records.length} name(s) from ${account.address}.`,
+    published: result.published,
+    reason: result.reason,
+    txs: result.txs,
     names: records.map((r) => r.name),
   };
 }
