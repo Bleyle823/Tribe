@@ -60,6 +60,8 @@
 .desk__chip--btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .desk__chip--ens { gap: 6px; }
 .desk__chip--ens .ens-label { font-size: 13px; }
+.desk__ens-line.ens-name-link { margin-top: 4px; font-size: 13px; }
+.desk__resolve-source { opacity: 0.75; font-size: 12px; }
 .desk__ens-line { display: inline-flex; align-items: center; gap: 6px; }
 .desk__ens-line--muted { opacity: 0.75; }
 .desk__section-title--ens { display: flex; align-items: center; gap: 8px; }

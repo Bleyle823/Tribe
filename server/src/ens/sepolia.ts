@@ -104,22 +104,31 @@ export async function publishRecords(records: AgentRecord[]): Promise<{ publishe
   const pk = (key.startsWith('0x') ? key : `0x${key}`) as Hex;
   const account = privateKeyToAccount(pk);
   const wallet = createWalletClient({ account, chain, transport: http(desk.sepoliaRpc) });
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   let txs = 0;
+  const failed: string[] = [];
   for (const rec of records) {
     const texts = recordToTexts(rec).map(([keyName, value]) => ({ key: keyName, value }));
     if (!texts.length) continue;
-    await setRecords(wallet, {
-      name: normalize(rec.name),
-      resolverAddress: resolver,
-      texts,
-    });
-    txs++;
+    const name = normalize(rec.name);
+    const chunkSize = 6;
+    for (let i = 0; i < texts.length; i += chunkSize) {
+      const chunk = texts.slice(i, i + chunkSize);
+      try {
+        await setRecords(wallet, { name, resolverAddress: resolver, texts: chunk });
+        txs++;
+        await wait(2500);
+      } catch {
+        failed.push(rec.name);
+        break;
+      }
+    }
   }
   return {
     published: txs > 0,
     txs,
     reason: txs
-      ? `Submitted ${txs} resolver record batch(es) from ${account.address} on Sepolia (ENSv2).`
+      ? `Submitted ${txs} resolver batch(es) from ${account.address} on Sepolia${failed.length ? `; failed: ${[...new Set(failed)].join(', ')}` : ''}.`
       : 'No records to publish.',
   };
 }

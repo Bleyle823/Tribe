@@ -10,6 +10,30 @@
   object-fit: contain;
   display: block;
 }
+.ens-label--link,
+.ens-name-link {
+  color: inherit;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.ens-label--link:hover,
+.ens-name-link:hover {
+  color: #93c5fd;
+  text-decoration: underline;
+}
+.ens-name-link > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web3-card__ens-link {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
 .ens-label {
   display: inline-flex;
   align-items: center;
@@ -79,6 +103,11 @@
   cursor: pointer;
 }
 .web3-card__cta:hover { background: var(--color-bg-hover); }
+a.chat__web3-pill.ens-name-link {
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
 .chat__web3-pill {
   display: inline-flex;
   align-items: center;

@@ -1,7 +1,7 @@
 import type { Bot } from '@shared/types';
 import { useConfigUI } from '../configStore';
 import { Glyph } from './config/glyphs';
-import { EnsMark } from './EnsMark';
+import { EnsMark, EnsNameLink } from './EnsMark';
 
 export function hasWeb3Identity(bot: Bot) {
   return !!(bot.ensName || bot.hederaAccount || bot.deskRole || bot.evmAddress);
@@ -24,17 +24,8 @@ export function Web3IdentityCard({ bot, compact }: { bot: Bot; compact?: boolean
   return (
     <div className={`web3-card${compact ? ' web3-card--compact' : ''}`}>
       {bot.ensName ? (
-        <p className="web3-card__ens" title={bot.ensName}>
-          <EnsMark size={22} title="ENS" />
-          <span>{bot.ensName}</span>
-          <a
-            className="web3-card__link"
-            href={`https://sepolia.app/ens/name/${encodeURIComponent(bot.ensName)}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Sepolia
-          </a>
+        <p className="web3-card__ens">
+          <EnsNameLink name={bot.ensName} markSize={22} className="web3-card__ens-link" />
         </p>
       ) : null}
       <dl className="web3-card__grid">

@@ -4,7 +4,8 @@ import { lsGet, lsSet } from '../lib/storage';
 import { useStore } from '../store';
 import type { OfficeAgent } from './Office3D';
 import { AgentRoleIcon } from '../avatar/AgentRoleIcon';
-import { EnsLabel, EnsMark } from '../components/EnsMark';
+import { EnsLabel, EnsMark, EnsNameLink } from '../components/EnsMark';
+import { ensSepoliaUrl } from '../lib/ensExplorer';
 
 const Office3D = lazy(() => import('./Office3D').then((m) => ({ default: m.Office3D })));
 import './desk.css';
@@ -243,7 +244,7 @@ export function DeskView() {
         <section className="desk__web3-strip" aria-label="Web3 status">
           <span className={`desk__chip${state.dry ? ' is-dry' : ' is-live'}`}>{state.dry ? 'Desk dry run' : 'Hedera testnet'}</span>
           <span className="desk__chip desk__chip--ens">
-            <EnsLabel markSize={14}>{state.parent}</EnsLabel>
+            <EnsLabel markSize={14} href={state.parent}>{state.parent}</EnsLabel>
           </span>
           <span className="desk__chip">x402 · Launa</span>
           <span className={`desk__chip${state.treasuryDry ? ' is-dry' : ''}`}>Treasury {state.treasuryDry ? 'dry' : 'live'}</span>
@@ -290,10 +291,7 @@ export function DeskView() {
                 <AgentRoleIcon role={a.role} size={44} title={a.displayName ?? a.role} />
               </span>
               <strong>{a.displayName ?? a.name}</strong>
-              <span className="desk__ens-line">
-                <EnsMark size={13} title="ENS" />
-                <span>{a.name}</span>
-              </span>
+              <EnsNameLink name={a.name} className="desk__ens-line" markSize={13} onClick={(e) => e.stopPropagation()} />
               <span>{a.description}</span>
               <span>{a.pose.line}</span>
               <code>{a.hederaAccount}</code>
@@ -316,10 +314,7 @@ export function DeskView() {
               <li key={b.id}>
                 <strong>{b.name}</strong> {b.label && `· ${b.label}`}
                 {b.ensName ? (
-                  <span className="desk__ens-line">
-                    <EnsMark size={14} title="ENS" />
-                    <span>{b.ensName}</span>
-                  </span>
+                  <EnsNameLink name={b.ensName} className="desk__ens-line" markSize={14} />
                 ) : (
                   <span className="desk__ens-line desk__ens-line--muted">
                     <EnsMark size={14} title="ENS" />
@@ -350,7 +345,16 @@ export function DeskView() {
         </form>
         {resolved && (
           <dl>
-            <div><dt>Name</dt><dd>{resolved.name}</dd></div>
+            <div>
+              <dt>Name</dt>
+              <dd>
+                <a href={ensSepoliaUrl(resolved.name)} target="_blank" rel="noopener noreferrer" className="ens-name-link">
+                  {resolved.name}
+                </a>
+                {' '}
+                <span className="desk__resolve-source">({resolved.source})</span>
+              </dd>
+            </div>
             <div><dt>Payee</dt><dd>{resolved.payTo}</dd></div>
             <div><dt>Asset</dt><dd>{resolved.asset}</dd></div>
             <div><dt>Endpoint</dt><dd>{resolved.endpoint}</dd></div>
