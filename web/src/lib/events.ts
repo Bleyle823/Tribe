@@ -1,5 +1,6 @@
 import type { ServerEvent } from '@shared/types';
 import { useStore } from '../store';
+import { eventsUrl } from './sessionAuth';
 
 /**
  * One EventSource for the whole app. EventSource retries on its own, but a server restart
@@ -21,7 +22,7 @@ export function startEvents(): () => void {
 
   const open = () => {
     if (stopped) return;
-    es = new EventSource('/api/events', { withCredentials: true });
+    es = new EventSource(eventsUrl(), { withCredentials: true });
     es.onopen = () => {
       retry = 1000;
       useStore.getState().set({ sseConnected: true });

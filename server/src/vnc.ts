@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { db } from './db.js';
-import { isSameOriginRequest, userFromCookieHeader } from './lib/auth.js';
+import { isSameOriginRequest, sessionTokenFromParts, userFromToken } from './lib/auth.js';
 import { vncAuthResponse } from './lib/des.js';
 import { orgo } from './orgo.js';
 import { readyScreen, screenFor } from './computer.js';
@@ -133,7 +133,12 @@ export function attachVncRelay(server: Server) {
       socket.destroy();
       return;
     }
-    const user = userFromCookieHeader(req.headers.cookie);
+    const sess = sessionTokenFromParts({
+      cookieHeader: header(req.headers.cookie),
+      authorization: header(req.headers.authorization),
+      querySession: url.searchParams.get('session') ?? undefined,
+    });
+    const user = userFromToken(sess);
     const bot = user ? (db.prepare('SELECT * FROM bots WHERE id=? AND user_id=?').get(m[1], user.id) as any) : null;
     if (!user || !bot) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');

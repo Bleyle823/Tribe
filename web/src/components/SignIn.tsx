@@ -25,7 +25,7 @@ export function SignIn() {
       await api.devLogin(email.trim(), name.trim() || undefined);
       await checkAuth();
       if (!useStore.getState().user) {
-        setError('Sign-in completed but this browser did not keep your session. Open the preview in a full tab, or allow cookies for this site, then try again.');
+        setError('Could not start a session. Refresh the page and try again.');
       }
     } catch (err) {
       setError((err as Error).message);

@@ -1,14 +1,17 @@
 import type { Bot, BotIntegration, ComputerState, LiveState, Routine, Row, Toolkit, User } from '@shared/types';
+import { clearSessionToken, sessionAuthHeaders, setSessionToken } from './sessionAuth';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { ...sessionAuthHeaders() };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`/api${path}`, {
     method,
     credentials: 'include',
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
@@ -26,8 +29,15 @@ export interface RoomMember { id: string; name: string; label: string; avatarSha
 
 export const api = {
   me: () => req<{ user: User | null; devLogin: boolean; googleLogin: boolean }>('GET', '/auth/me'),
-  devLogin: (email: string, name?: string) => req<{ ok: true }>('POST', '/auth/dev', { email, name }),
-  logout: () => req<{ ok: true }>('POST', '/auth/logout'),
+  devLogin: async (email: string, name?: string) => {
+    const res = await req<{ ok: true; sessionToken?: string }>('POST', '/auth/dev', { email, name });
+    if (res.sessionToken) setSessionToken(res.sessionToken);
+    return res;
+  },
+  logout: async () => {
+    clearSessionToken();
+    return req<{ ok: true }>('POST', '/auth/logout');
+  },
 
   bots: () => req<{ bots: Bot[]; live: LiveState[] }>('GET', '/bots'),
   createBot: (b: Pick<Bot, 'name' | 'avatarShape' | 'avatarColor' | 'mode'> & Partial<Pick<Bot, 'ensSubname' | 'hederaAccount' | 'deskRole'>>) => req<{ bot: Bot }>('POST', '/bots', b),

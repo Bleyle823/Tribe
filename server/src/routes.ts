@@ -5,7 +5,7 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
+import { createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, userFromCookieHeader, userFromRequest, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
@@ -60,7 +60,7 @@ function findOrCreateUser(email: string, name?: string, opts: { owner?: boolean 
 // ---------- auth ----------
 
 api.get('/auth/me', (c) => {
-  const user = userFromCookieHeader(c.req.header('cookie'));
+  const user = userFromRequest(c);
   return c.json({ user, devLogin: env.devLogin, googleLogin: composioReady });
 });
 
@@ -144,8 +144,8 @@ api.post('/auth/dev', async (c) => {
   if (!email?.includes('@')) return c.json({ error: 'email required' }, 400);
   try {
     const { id } = findOrCreateUser(email, name);
-    createSession(c, id);
-    return c.json({ ok: true });
+    const sessionToken = createSession(c, id);
+    return c.json({ ok: true, sessionToken });
   } catch (e: any) {
     return c.json({ error: e instanceof UserError ? e.message : 'could not sign in' }, 403);
   }
@@ -516,7 +516,7 @@ api.post('/apps/:slug/connect', async (c) => {
 });
 
 api.get('/apps/callback', async (c) => {
-  const userId = userFromCookieHeader(c.req.header('cookie'))?.id ?? '';
+  const userId = userFromRequest(c)?.id ?? '';
   const slug = c.req.query('slug') ?? '';
   // This route is unauthenticated and reflects `slug` into the page, so accept only toolkit-slug shapes.
   if (!/^[a-z0-9_-]{1,64}$/i.test(slug)) return c.text('Invalid app.', 400);

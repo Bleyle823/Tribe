@@ -96,8 +96,8 @@ export function ComputerScreen({ bot, variant, initialMode = 'watch', hint, paus
     (async () => {
       const { default: RFB } = await import('@novnc/novnc');
       if (disposed || !canvasRef.current) return;
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const url = `${proto}://${location.host}/api/bots/${bot.id}/screen?mode=${mode}`;
+      const { screenWebSocketUrl } = await import('../lib/sessionAuth');
+      const url = screenWebSocketUrl(bot.id, mode);
       rfb = new RFB(canvasRef.current, url, { shared: true });
       rfb.viewOnly = mode === 'watch';
       rfb.scaleViewport = true;

@@ -23,7 +23,7 @@ function sessionCookieSecure(c: Context): boolean {
 }
 
 /** `owner`: the session was made with the owner key (or a sign-in link made with it), see userFromToken. */
-export function createSession(c: Context, userId: string, opts: { owner?: boolean } = {}) {
+export function createSession(c: Context, userId: string, opts: { owner?: boolean } = {}): string {
   const t = token();
   db.prepare('INSERT INTO auth_sessions(token,user_id,created_at,expires_at,owner) VALUES (?,?,?,?,?)').run(t, userId, now(), now() + TTL_MS, opts.owner ? 1 : 0);
   const secure = sessionCookieSecure(c);
@@ -34,13 +34,52 @@ export function createSession(c: Context, userId: string, opts: { owner?: boolea
     path: '/',
     maxAge: TTL_MS / 1000,
   });
+  return t;
+}
+
+function sessionTokenFromCookieHeader(cookieHeader: string | undefined): string | undefined {
+  const parts = cookieHeader?.split(/;\s*/) ?? [];
+  for (const name of [COOKIE, ...LEGACY_COOKIES]) {
+    const m = parts.find((p) => p.startsWith(`${name}=`));
+    if (m) return decodeURIComponent(m.slice(name.length + 1));
+  }
+  return undefined;
+}
+
+/** Session token from cookie, bearer header, `X-Tribe-Session`, or `?session=` (SSE / WebSocket when cookies are blocked). */
+export function sessionTokenFromParts(parts: {
+  cookieHeader?: string;
+  authorization?: string;
+  tribeSessionHeader?: string;
+  querySession?: string;
+}): string | undefined {
+  const fromCookie = sessionTokenFromCookieHeader(parts.cookieHeader);
+  if (fromCookie) return fromCookie;
+  const auth = parts.authorization;
+  if (auth?.startsWith('Bearer ')) return auth.slice('Bearer '.length).trim();
+  if (parts.tribeSessionHeader?.trim()) return parts.tribeSessionHeader.trim();
+  if (parts.querySession?.trim()) return parts.querySession.trim();
+  return undefined;
+}
+
+export function sessionTokenFromRequest(c: Context): string | undefined {
+  return sessionTokenFromParts({
+    cookieHeader: c.req.header('cookie'),
+    authorization: c.req.header('authorization'),
+    tribeSessionHeader: c.req.header('x-tribe-session'),
+    querySession: c.req.query('session'),
+  });
+}
+
+export function userFromRequest(c: Context): User | null {
+  return userFromToken(sessionTokenFromRequest(c));
 }
 
 export function destroySession(c: Context) {
+  const t = sessionTokenFromRequest(c);
+  if (t) db.prepare('DELETE FROM auth_sessions WHERE token=?').run(t);
   for (const name of [COOKIE, ...LEGACY_COOKIES]) {
-    const t = getCookie(c, name);
-    if (t) db.prepare('DELETE FROM auth_sessions WHERE token=?').run(t);
-    if (t !== undefined) deleteCookie(c, name, { path: '/' });
+    if (getCookie(c, name) !== undefined) deleteCookie(c, name, { path: '/' });
   }
 }
 
@@ -61,18 +100,11 @@ export function userFromToken(t: string | undefined): User | null {
 }
 
 export function userFromCookieHeader(cookieHeader: string | undefined): User | null {
-  const parts = cookieHeader?.split(/;\s*/) ?? [];
-  for (const name of [COOKIE, ...LEGACY_COOKIES]) {
-    const m = parts.find((p) => p.startsWith(`${name}=`));
-    const u = m ? userFromToken(decodeURIComponent(m.slice(name.length + 1))) : null;
-    if (u) return u;
-  }
-  return null;
+  return userFromToken(sessionTokenFromCookieHeader(cookieHeader));
 }
 
 export const requireUser: MiddlewareHandler<AuthVars> = async (c, next) => {
-  let u = userFromToken(getCookie(c, COOKIE));
-  if (!u) for (const name of LEGACY_COOKIES) { u = userFromToken(getCookie(c, name)); if (u) break; }
+  const u = userFromRequest(c);
   if (!u) return c.json({ error: 'unauthenticated' }, 401);
   c.set('user', u);
   await next();
