@@ -123,11 +123,80 @@ export async function resolveName(name: string, userId?: string): Promise<Resolv
   return { ...record, source: chain ? 'sepolia' : 'fleet', consentOk };
 }
 
-export function teamAgents(userId: string) {
-  const tied = botsWithIdentity(userId);
-  if (tied.length) return tied.map((t) => t.record);
+/** The three desk pipeline agents (researcher, scout, CFO), always bot-backed when seeded. */
+export function deskPipeline(userId: string): AgentRecord[] {
   ensureFleet();
-  return fleet();
+  return ROLES.map((role) => botByDeskRole(userId, role) ?? loadFleet<AgentRecord>(role)!);
+}
+
+export function teamAgents(userId: string) {
+  return deskPipeline(userId);
+}
+
+/** Unique ENS names to publish for this user's fleet subtree. */
+export function recordsToPublish(userId: string): AgentRecord[] {
+  const seen = new Set<string>();
+  const out: AgentRecord[] = [];
+  const add = (rec: AgentRecord) => {
+    const k = rec.name.toLowerCase();
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    out.push(rec);
+  };
+  for (const rec of deskPipeline(userId)) add(rec);
+  for (const { record } of botsWithIdentity(userId)) add(record);
+  return out;
+}
+
+function textRecordPairs(rec: AgentRecord): [string, string][] {
+  return [
+    ['description', rec.description],
+    ['endpoint', rec.endpoint],
+    ['hedera-account', rec.hederaAccount],
+    ['agent-id', rec.hcs14],
+    ['x402-url', rec.x402Url],
+    ['a2a', rec.a2aUrl],
+    ['mcp', rec.mcpUrl],
+    ['pay-asset', rec.asset],
+    ['pay-chain', rec.chain],
+    ['hcs-topic', rec.hcsTopic],
+    ['accounts', JSON.stringify(rec.accounts)],
+    ['eac', JSON.stringify(rec.eac)],
+  ];
+}
+
+async function enrichWithSepolia(records: AgentRecord[]): Promise<AgentRecord[]> {
+  if (!desk.ensLive) return records;
+  return Promise.all(
+    records.map(async (rec) => {
+      const chain = await readSepolia(rec.name);
+      return chain ? { ...rec, ...chain, onSepolia: true } : rec;
+    }),
+  );
+}
+
+export async function deskPipelineResolved(userId: string) {
+  return enrichWithSepolia(deskPipeline(userId));
+}
+
+export function agentRecordJson(rec: AgentRecord, pose?: { pose: string; line: string }) {
+  return {
+    botId: rec.botId,
+    role: rec.role,
+    displayName: rec.displayName ?? rec.role,
+    name: rec.name,
+    description: rec.description,
+    hederaAccount: rec.hederaAccount,
+    hcs14: rec.hcs14,
+    endpoint: rec.endpoint,
+    x402Url: rec.x402Url,
+    a2aUrl: rec.a2aUrl,
+    mcpUrl: rec.mcpUrl,
+    asset: rec.asset,
+    chain: rec.chain,
+    onSepolia: rec.onSepolia,
+    pose: pose ?? { pose: 'idle', line: 'idle' },
+  };
 }
 
 export { fullEnsName, normalizeSubname, buildRecordFromBot, patchBotIdentity } from './botFleet.js';
@@ -170,14 +239,14 @@ async function readSepolia(name: string): Promise<Partial<AgentRecord> | null> {
  * Write the fleet's text records to Sepolia when ENS_LIVE=1 and SEPOLIA_PRIVATE_KEY is set.
  * Without those, the subtree still exists in the desk and resolve() serves it.
  */
-export async function publishToSepolia(): Promise<{ published: boolean; reason: string }> {
+export async function publishToSepolia(userId: string): Promise<{ published: boolean; reason: string; names: string[] }> {
   const key = process.env.SEPOLIA_PRIVATE_KEY;
   const resolver = process.env.ENS_RESOLVER ?? '';
   if (!desk.ensLive || !key) {
-    return { published: false, reason: 'Set ENS_LIVE=1 and SEPOLIA_PRIVATE_KEY to write the subtree on Sepolia. Resolve still serves the fleet.' };
+    return { published: false, reason: 'Set ENS_LIVE=1 and SEPOLIA_PRIVATE_KEY to write the subtree on Sepolia. Resolve still serves the fleet.', names: [] };
   }
   if (!/^0x[0-9a-fA-F]{40}$/.test(resolver) || /^0x0{40}$/i.test(resolver)) {
-    return { published: false, reason: 'Set ENS_RESOLVER to the Permissioned Resolver. Records stay on the fleet until then.' };
+    return { published: false, reason: 'Set ENS_RESOLVER to the Permissioned Resolver. Records stay on the fleet until then.', names: [] };
   }
   const { createWalletClient, http, keccak256, toBytes } = await import('viem');
   const { privateKeyToAccount } = await import('viem/accounts');
@@ -192,23 +261,10 @@ export async function publishToSepolia(): Promise<{ published: boolean; reason: 
   };
   const account = privateKeyToAccount(key as `0x${string}`);
   const wallet = createWalletClient({ account, chain: sepolia, transport: http(desk.sepoliaRpc) });
+  const records = recordsToPublish(userId);
   let wrote = 0;
-  for (const role of ROLES) {
-    const rec = recordOf(role);
-    const pairs: [string, string][] = [
-      ['description', rec.description],
-      ['endpoint', rec.endpoint],
-      ['hedera-account', rec.hederaAccount],
-      ['agent-id', rec.hcs14],
-      ['x402-url', rec.x402Url],
-      ['a2a', rec.a2aUrl],
-      ['mcp', rec.mcpUrl],
-      ['pay-asset', rec.asset],
-      ['pay-chain', rec.chain],
-      ['hcs-topic', rec.hcsTopic],
-      ['accounts', JSON.stringify(rec.accounts)],
-    ];
-    for (const [keyName, value] of pairs) {
+  for (const rec of records) {
+    for (const [keyName, value] of textRecordPairs(rec)) {
       if (!value) continue;
       await wallet.writeContract({
         address: resolver as `0x${string}`,
@@ -218,6 +274,13 @@ export async function publishToSepolia(): Promise<{ published: boolean; reason: 
       });
       wrote++;
     }
+    if (rec.role && ROLES.includes(rec.role)) {
+      saveFleet(rec.role, { ...rec, onSepolia: true });
+    }
   }
-  return { published: wrote > 0, reason: `Submitted ${wrote} setText calls from ${account.address}.` };
+  return {
+    published: wrote > 0,
+    reason: `Submitted ${wrote} setText calls for ${records.length} name(s) from ${account.address}.`,
+    names: records.map((r) => r.name),
+  };
 }

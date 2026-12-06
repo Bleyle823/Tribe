@@ -394,9 +394,34 @@ const CORE_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'open_defi_workbench',
+    description:
+      'Open Polymarket and Uniswap in this bot’s own Chrome (your Orgo screen) for charts, wallet UI, and anything polymarket_* / uniswap_* APIs do not show. Then use browser_* / computer_use to click through. Owner can watch in the app.',
+    parameters: obj({
+      extraUrls: { type: 'array', items: { type: 'string' }, description: 'Optional extra https:// tabs to open after the defaults.' },
+    }),
+    activity: 'on_its_computer',
+    label: 'Opening DeFi sites',
+    impl: async (a, ctx) => {
+      const { defiWorkbenchLinks } = await import('../plugins/defiUrls.js');
+      const { openBrowserUrls } = await import('../computer.js');
+      const base = defiWorkbenchLinks().map((l) => l.url);
+      const extra = Array.isArray(a.extraUrls) ? (a.extraUrls as string[]) : [];
+      const opened = await openBrowserUrls(ctx.userId, ctx.botId, [...base, ...extra]);
+      return {
+        output: JSON.stringify({
+          opened,
+          links: defiWorkbenchLinks(),
+          next: 'Use browser_* / computer_use on your screen for UI the APIs missed; use polymarket_* and uniswap_* tools for structured data and capped swaps.',
+        }),
+        summary: `Opened ${opened.length} DeFi tab(s) on your computer`,
+      };
+    },
+  },
+  {
     name: 'run_news_trader_brief',
     description:
-      'News-trader brief for the pinned market: live X research plus scout book and Polymarket prices when plugins are enabled. Does not trade by itself; pair with desk_run_decision or explain thesis to the user.',
+      'News-trader brief for the pinned market: live X research plus scout book and Polymarket prices when plugins are enabled. Follow with open_defi_workbench + browser tools for on-site charts if needed. Does not trade by itself.',
     parameters: obj({
       query: { type: 'string', description: 'What to research on X about the market.' },
     }, ['query']),

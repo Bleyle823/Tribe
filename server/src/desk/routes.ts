@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { desk } from './config.js';
 import { decide, type Scenario } from './decide.js';
-import { editRecord, publishToSepolia, resolveName, recordOf, teamAgents } from './fleet.js';
+import { agentRecordJson, deskPipelineResolved, editRecord, publishToSepolia, resolveName, recordOf } from './fleet.js';
+import { ensureEnsSubnamesForUser } from './botFleet.js';
 import { recordForBotId } from './botFleet.js';
 import { buy, challenge } from './x402.js';
 import { listDecisions, listReceipts, poses } from './store.js';
@@ -17,12 +18,14 @@ deskApi.use('*', requireUser);
 
 deskApi.get('/plugins', (c) => c.json({ plugins: listPlugins() }));
 
-deskApi.get('/state', (c) => {
+deskApi.get('/state', async (c) => {
   const user = c.get('user');
-  const team = teamAgents(user.id);
+  ensureEnsSubnamesForUser(user.id);
   const poseMap = poses();
+  const pipeline = await deskPipelineResolved(user.id);
   return c.json({
     dry: desk.dry,
+    ensLive: desk.ensLive,
     parent: desk.parent,
     bots: listBots(user.id).map((b) => ({
       id: b.id,
@@ -35,17 +38,13 @@ deskApi.get('/state', (c) => {
       hcs14: b.hcs14,
       avatarShape: b.avatarShape,
       avatarColor: b.avatarColor,
+      mcpUrl: b.mcpUrl,
+      a2aUrl: b.a2aUrl,
+      x402Url: b.x402Url,
+      payAsset: b.payAsset,
+      endpoint: b.endpoint,
     })),
-    agents: team.map((n) => ({
-      botId: n.botId,
-      role: n.role,
-      displayName: n.displayName ?? n.role,
-      name: n.name,
-      description: n.description,
-      hederaAccount: n.hederaAccount,
-      hcs14: n.hcs14,
-      pose: poseMap[n.role] ?? { pose: 'idle', line: 'idle' },
-    })),
+    agents: pipeline.map((n) => agentRecordJson(n, poseMap[n.role])),
     decisions: listDecisions(),
     receipts: listReceipts(),
     treasury: listTreasury(user.id),
@@ -79,7 +78,17 @@ deskApi.post('/fleet/:role', async (c) => {
   }
 });
 
-deskApi.post('/publish', async (c) => c.json(await publishToSepolia()));
+deskApi.post('/publish', async (c) => {
+  const user = c.get('user');
+  ensureEnsSubnamesForUser(user.id);
+  return c.json(await publishToSepolia(user.id));
+});
+
+deskApi.post('/sync-ens', async (c) => {
+  const user = c.get('user');
+  ensureEnsSubnamesForUser(user.id);
+  return c.json({ ok: true, bots: listBots(user.id).map((b) => ({ id: b.id, ensName: b.ensName, deskRole: b.deskRole })) });
+});
 
 deskApi.post('/hire', async (c) => {
   const user = c.get('user');

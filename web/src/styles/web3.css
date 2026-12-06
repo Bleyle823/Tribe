@@ -71,6 +71,39 @@
   cursor: pointer;
 }
 .web3-card__cta:hover { background: var(--color-bg-hover); }
+.ens-name-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #8ab4ff;
+  text-decoration: none;
+  min-width: 0;
+}
+.ens-name-link:hover { text-decoration: underline; }
+.ens-name-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identity-link {
+  color: #8ab4ff;
+  text-decoration: none;
+  word-break: break-all;
+}
+.identity-link:hover { text-decoration: underline; }
+.identity-link--inline { font-weight: 600; }
+.identity-link--mono { font-family: ui-monospace, monospace; font-size: 11px; }
+.identity-service-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+}
+.identity-service-list li {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 6px;
+  align-items: baseline;
+}
+.identity-service-list span { color: var(--color-ink-secondary); }
 .chat__web3-pill {
   display: inline-flex;
   align-items: center;

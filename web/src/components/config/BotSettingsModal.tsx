@@ -7,7 +7,8 @@ import { useConfigUI, useVersion, type BotSettingsTab } from '../../configStore'
 import { useStore } from '../../store';
 import { Icon } from '../Icon';
 import { Modal } from '../modals/Modal';
-import { EnsMark } from '../EnsMark';
+import { EnsMark, EnsNameLink } from '../EnsMark';
+import { ServiceEndpointLinks } from '../IdentityLinkRow';
 import { Glyph } from './glyphs';
 import { ConfirmButton, Field, Segmented, Switch, nextRunLabel, shortDate } from './ui';
 
@@ -178,9 +179,11 @@ function GeneralTab({ bot, onClose }: { bot: Bot; onClose: () => void }) {
           <EnsMark size={18} title="ENS" />
           ENS and Hedera
         </div>
-        <Field label="ENS subname" htmlFor="cfg-ens" hint={draft.ensSubname.trim() ? `${draft.ensSubname.trim().toLowerCase()}.tribe.eth` : 'Shown on the desk and in resolve-and-pay. Parent name comes from ENS_PARENT.'}>
+        <Field label="ENS subname" htmlFor="cfg-ens" hint={bot.ensName ? `Resolves as ${bot.ensName} on the desk and in hire-by-ENS.` : 'Parent name comes from ENS_PARENT on the server.'}>
           <input id="cfg-ens" className="text-input" value={draft.ensSubname} placeholder="doug" onChange={(e) => put('ensSubname', e.target.value)} />
+          {bot.ensName ? <p className="cfg-ens-preview"><EnsNameLink name={bot.ensName} markSize={14} /></p> : null}
         </Field>
+        <ServiceEndpointLinks mcpUrl={bot.mcpUrl} a2aUrl={bot.a2aUrl} x402Url={bot.x402Url} endpoint={bot.endpoint} />
         <Field label="Hedera account" htmlFor="cfg-hedera">
           <input id="cfg-hedera" className="text-input" value={draft.hederaAccount} placeholder="0.0.12345" onChange={(e) => put('hederaAccount', e.target.value)} />
         </Field>

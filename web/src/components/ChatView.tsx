@@ -10,7 +10,7 @@ import { Menu } from './Menu';
 import { Transcript } from './Transcript';
 import { VoiceCallBar } from './VoiceCallBar';
 import { hasWeb3Identity } from './Web3Identity';
-import { EnsMark } from './EnsMark';
+import { EnsNameLink } from './EnsMark';
 import { Glyph } from './config/glyphs';
 
 export function ChatView() {
@@ -60,10 +60,7 @@ export function ChatView() {
         </span>
         <div className="chat__header-right">
           {hasWeb3Identity(bot) && bot.ensName ? (
-            <button type="button" className="chat__web3-pill" title={bot.ensName} onClick={() => useConfigUI.getState().setView('desk')}>
-              <EnsMark size={16} title="ENS" />
-              <span>{bot.ensName}</span>
-            </button>
+            <EnsNameLink name={bot.ensName} markSize={16} className="chat__web3-pill" />
           ) : (
             <button type="button" className="icon-btn icon-btn--bordered" onClick={() => useConfigUI.getState().setView('desk')} aria-label="Open Web3 Desk" title="Web3 Desk (⌘⇧D)">
               <Glyph name="desk" size={16} opacity={0.66} />

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { ensExplorerNameUrl } from '../lib/identityLinks';
 
 /** Official ENS mark (blue). Source: ens-mark-Blue.svg */
 
@@ -41,5 +42,33 @@ export function EnsLabel({
       <EnsMark size={markSize} title="ENS" />
       <span>{children}</span>
     </span>
+  );
+}
+
+export function EnsNameLink({
+  name,
+  className,
+  markSize = 16,
+  onClick,
+}: {
+  name: string;
+  className?: string;
+  markSize?: number;
+  /** Optional handler; default opens ENS explorer in a new tab. */
+  onClick?: (e: MouseEvent) => void;
+}) {
+  const href = ensExplorerNameUrl(name);
+  return (
+    <a
+      className={`ens-name-link${className ? ` ${className}` : ''}`}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`View ${name} on ENS`}
+      onClick={onClick}
+    >
+      <EnsMark size={markSize} title="ENS" />
+      <span>{name}</span>
+    </a>
   );
 }

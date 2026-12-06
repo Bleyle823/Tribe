@@ -45,6 +45,13 @@ export interface Bot {
   hcs14: string;
   evmAddress: string;
   evmChainId: number | null;
+  /** Discovered via ENS text records / desk fleet (MCP, A2A, x402). */
+  mcpUrl: string;
+  a2aUrl: string;
+  x402Url: string;
+  payAsset: string;
+  payChain: string;
+  endpoint: string;
 }
 
 /** A transcript row. `seq` orders rows; `updatedSeq` is a per-bot revision counter (rows are rewritten while streaming). */

@@ -52,6 +52,27 @@
 .desk__agents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .desk__chip--ens { gap: 6px; }
 .desk__chip--ens .ens-label { font-size: 13px; }
+.desk__chip--live { color: #8ab4ff; border-color: rgba(99, 102, 241, 0.35); }
+.desk__chip--btn {
+  cursor: pointer;
+  background: var(--color-bg-elevated);
+  font: inherit;
+  color: inherit;
+}
+.desk__chip--btn:hover:not(:disabled) { background: var(--color-bg-hover); }
+.desk__chip--btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.desk__note { margin: 0 16px 8px; font-size: 13px; color: var(--color-ink-secondary); }
+.desk__badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(99, 102, 241, 0.2);
+  color: #a5b4fc;
+}
+.desk__ens-link { font-size: 12px; }
+.desk__resolve dd { margin: 0; }
 .desk__ens-line { display: inline-flex; align-items: center; gap: 6px; }
 .desk__ens-line--muted { opacity: 0.75; }
 .desk__section-title--ens { display: flex; align-items: center; gap: 8px; }

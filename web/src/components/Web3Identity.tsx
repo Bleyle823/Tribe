@@ -1,7 +1,8 @@
 import type { Bot } from '@shared/types';
 import { useConfigUI } from '../configStore';
 import { Glyph } from './config/glyphs';
-import { EnsMark } from './EnsMark';
+import { EnsMark, EnsNameLink } from './EnsMark';
+import { HederaAccountLink, ServiceEndpointLinks } from './IdentityLinkRow';
 
 export function hasWeb3Identity(bot: Bot) {
   return !!(bot.ensName || bot.hederaAccount || bot.deskRole || bot.evmAddress);
@@ -24,17 +25,22 @@ export function Web3IdentityCard({ bot, compact }: { bot: Bot; compact?: boolean
   return (
     <div className={`web3-card${compact ? ' web3-card--compact' : ''}`}>
       {bot.ensName ? (
-        <p className="web3-card__ens" title={bot.ensName}>
-          <EnsMark size={22} title="ENS" />
-          <span>{bot.ensName}</span>
+        <p className="web3-card__ens">
+          <EnsNameLink name={bot.ensName} markSize={22} />
         </p>
       ) : null}
+      <ServiceEndpointLinks mcpUrl={bot.mcpUrl} a2aUrl={bot.a2aUrl} x402Url={bot.x402Url} endpoint={bot.endpoint} />
       <dl className="web3-card__grid">
         {bot.deskRole ? (
           <Web3Row dt="Desk role" dd={bot.deskRole} />
         ) : null}
         {bot.hederaAccount ? (
-          <Web3Row dt="Hedera" dd={bot.hederaAccount} mono />
+          <div>
+            <dt>Hedera</dt>
+            <dd>
+              <HederaAccountLink account={bot.hederaAccount} />
+            </dd>
+          </div>
         ) : null}
         {bot.evmAddress ? (
           <Web3Row dt="EVM" dd={bot.evmAddress} mono />
