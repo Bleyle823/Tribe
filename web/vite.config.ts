@@ -19,7 +19,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     host: true,
-    allowedHosts: ['.cursorvm.com', '.cursor.com', 'localhost', '127.0.0.1'],
+    // Cursor port-forward previews use *.agent.cvm.dev or *.cursorvm.com Host headers.
+    allowedHosts: ['.agent.cvm.dev', '.cvm.dev', '.cursorvm.com', '.cursor.com', 'localhost', '127.0.0.1'],
     proxy: {
       '/api': {
         target: API,

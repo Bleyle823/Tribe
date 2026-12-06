@@ -91,7 +91,7 @@ function findOrCreateUser(email: string, name?: string, opts: { owner?: boolean 
 
 api.get('/auth/me', (c) => {
   const user = userFromRequest(c);
-  return c.json({ user, devLogin: env.devLogin, googleLogin: composioReady });
+  return c.json({ user, devLogin: canDevLogin(c), googleLogin: composioReady });
 });
 
 /** Lets the web app store the session token for WebSocket/SSE when cookies are blocked (preview iframe). */
