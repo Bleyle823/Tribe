@@ -199,6 +199,8 @@ api.post('/auth/join', async (c) => {
   openJoinSignIns.count(peer);
   const { email, name } = await c.req.json<{ email: string; name?: string }>();
   if (!email?.includes('@')) return c.json({ error: 'email required' }, 400);
+  const taken = db.prepare('SELECT id FROM users WHERE lower(email)=lower(?)').get(email.trim()) as { id: string } | undefined;
+  if (taken) return c.json({ error: 'Account already exists. Sign in with Google.' }, 403);
   try {
     const { id } = findOrCreateUser(email, name);
     const sessionToken = createSession(c, id);
