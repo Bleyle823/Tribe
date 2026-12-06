@@ -109,6 +109,17 @@ export const env = {
   hermesDefaultProvider: (process.env.HERMES_DEFAULT_PROVIDER ?? '').trim(),
   hermesDefaultModel: (process.env.HERMES_DEFAULT_MODEL ?? '').trim(),
 
+  // ---- Runway Dev (speech + optional Hermes MCP) ----
+  runwayApiSecret: (process.env.RUNWAYML_API_SECRET ?? process.env.RUNWAY_API_KEY ?? '').trim(),
+  /** TTS model: eleven_v4 (accurate), eleven_v4_turbo, eleven_v3, seed_audio */
+  runwayTtsModel: (process.env.RUNWAY_TTS_MODEL ?? 'eleven_v4').trim(),
+  runwayTtsPreset: (process.env.RUNWAY_TTS_PRESET ?? 'Maya').trim(),
+  /** When true, enables useSpeakerBoost on Eleven models (clearer, slightly higher latency). */
+  runwayTtsSpeakerBoost: process.env.RUNWAY_TTS_SPEAKER_BOOST !== '0',
+  runwayDevMcpUrl: (process.env.RUNWAY_DEV_MCP_URL ?? 'https://dev.runwayml.com/mcp').trim(),
+  /** runway | xai — Tribe voice preview / office replies when Runway key is set */
+  voiceTtsProvider: (process.env.TRIBE_VOICE_TTS_PROVIDER ?? 'runway').trim().toLowerCase(),
+
   // ---- computers (Orgo) ----
   /** Primary Orgo computer (chief-of-staff screen + shared fallback when per-role ids are unset). */
   orgoComputerId: process.env.ORGO_COMPUTER_ID ?? '',

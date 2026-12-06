@@ -13,6 +13,9 @@ import { enqueue } from './agent/loop.js';
 import { computerState } from './computer.js';
 import type { ActivityKind, EventBody, MessageBody, RowBody, VoiceCallRecord, VoiceOption } from './types.js';
 import { listMemories } from './engine-memory.js';
+import { RUNWAY_TTS_PRESETS, runwayPresetForVoice, runwaySpeechEnabled, runwayTextToSpeech } from './runway/speech.js';
+
+const useRunwayTts = () => runwaySpeechEnabled() && env.voiceTtsProvider === 'runway';
 
 export const voiceApi = new Hono<AuthVars>();
 
@@ -43,6 +46,13 @@ export const SPEEDS = [0.7, 0.85, 1, 1.15, 1.3, 1.5];
 
 let voiceCache: { at: number; voices: VoiceOption[] } | null = null;
 async function listVoices(): Promise<VoiceOption[]> {
+  if (useRunwayTts()) {
+    return RUNWAY_TTS_PRESETS.map((id) => ({
+      id: id.toLowerCase(),
+      name: id,
+      gender: ['Maya', 'Serene', 'Mabel', 'Leslie', 'Eleanor', 'Sandra', 'Kylie', 'Lara', 'Lisa', 'Miriam', 'Paula', 'Maggie', 'Katie', 'Rina', 'Ella', 'Mariah', 'Claudia', 'Niki', 'Myrna', 'Wanda', 'Kiana', 'Rachel'].includes(id) ? 'female' : 'male',
+    }));
+  }
   if (voiceCache && Date.now() - voiceCache.at < 3600_000) return voiceCache.voices;
   try {
     const r = await fetch(`${XAI}/tts/voices`, { headers: xaiHeaders(), signal: AbortSignal.timeout(8000) });
@@ -402,6 +412,41 @@ setInterval(() => {
 
 // ---------- TTS preview & STT dictation ----------
 
+async function synthesizePreview(p: { voice: string; speed: number; language: string; text: string; codec: 'mp3' | 'pcm' }) {
+  if (useRunwayTts()) {
+    const format = p.codec === 'pcm' ? 'wav' : 'mp3';
+    const { bytes, contentType } = await runwayTextToSpeech({
+      text: p.text,
+      presetId: runwayPresetForVoice(p.voice),
+      speed: p.speed,
+      languageCode: p.language,
+      format,
+      sampleRate: SAMPLE_RATE,
+    });
+    return { bytes, contentType: p.codec === 'pcm' ? `audio/pcm;rate=${SAMPLE_RATE}` : contentType };
+  }
+  const r = await fetch(`${XAI}/tts`, {
+    method: 'POST',
+    headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: p.text,
+      voice_id: p.voice,
+      language: p.language,
+      speed: p.speed,
+      output_format: { codec: p.codec, sample_rate: SAMPLE_RATE },
+    }),
+    signal: AbortSignal.timeout(30_000),
+  }).catch(() => null);
+  if (!r?.ok) {
+    const detail = (await r?.text().catch(() => ''))?.slice(0, 200);
+    throw new Error(`xAI TTS ${r?.status}: ${detail}`);
+  }
+  return {
+    bytes: Buffer.from(await r.arrayBuffer()),
+    contentType: p.codec === 'pcm' ? `audio/pcm;rate=${SAMPLE_RATE}` : 'audio/mpeg',
+  };
+}
+
 voiceApi.post('/preview', async (c) => {
   const user = c.get('user');
   const p = await c.req.json<{ botId?: string; voice?: string; speed?: number; language?: string; text?: string; codec?: 'mp3' | 'pcm' }>().catch(() => ({} as any));
@@ -411,20 +456,35 @@ voiceApi.post('/preview', async (c) => {
   const language = p.language && langName(p.language) ? p.language : s.language;
   const text = String(p.text || `Hi, I'm ${bot?.name ?? 'your Bot'}. This is how I'll sound when we talk.`).slice(0, 400);
   const codec = p.codec === 'pcm' ? 'pcm' : 'mp3';
-  const r = await fetch(`${XAI}/tts`, {
-    method: 'POST',
-    headers: { ...xaiHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, voice_id: voice, language, speed: clampSpeed(p.speed ?? s.speed), output_format: { codec, sample_rate: SAMPLE_RATE } }),
-    signal: AbortSignal.timeout(30_000),
-  }).catch(() => null);
-  if (!r?.ok) {
-    console.warn('[voice] tts failed', r?.status, (await r?.text().catch(() => ''))?.slice(0, 200));
+  try {
+    const out = await synthesizePreview({ voice, speed: clampSpeed(p.speed ?? s.speed), language, text, codec });
+    return c.body(new Uint8Array(out.bytes), 200, { 'Content-Type': out.contentType, 'Cache-Control': 'no-store' });
+  } catch (e: any) {
+    console.warn('[voice] tts failed:', e?.message ?? e);
     return c.json({ error: 'Preview unavailable' }, 502);
   }
-  return c.body(Buffer.from(await r.arrayBuffer()), 200, {
-    'Content-Type': codec === 'pcm' ? `audio/pcm;rate=${SAMPLE_RATE}` : 'audio/mpeg',
-    'Cache-Control': 'no-store',
-  });
+});
+
+/** Retro office booth / agent reply playback (MP3). */
+voiceApi.post('/reply', async (c) => {
+  const user = c.get('user');
+  const p = await c.req.json<{ text?: string; voiceId?: string; speed?: number; language?: string }>().catch(() => ({} as any));
+  const text = String(p.text ?? '').trim().slice(0, 800);
+  if (!text) return c.json({ error: 'text required' }, 400);
+  const voice = String(p.voiceId ?? 'maya').slice(0, 80);
+  try {
+    const out = await synthesizePreview({
+      voice,
+      speed: clampSpeed(p.speed ?? 1),
+      language: p.language && langName(p.language) ? p.language : 'auto',
+      text,
+      codec: 'mp3',
+    });
+    return c.body(new Uint8Array(out.bytes), 200, { 'Content-Type': out.contentType, 'Cache-Control': 'no-store' });
+  } catch (e: any) {
+    console.warn('[voice] reply tts failed:', e?.message ?? e);
+    return c.json({ error: 'Speech unavailable' }, 502);
+  }
 });
 
 voiceApi.post('/stt', async (c) => {

@@ -121,7 +121,7 @@ export function assignEngine(botId: string): EngineKind {
 /** Model credentials a managed agent may inherit from the primary agent. Never messaging tokens. */
 const SHARED_ENV = [
   'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN',
-  'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENROUTER_API_KEY', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'NOUS_API_KEY',
+  'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENROUTER_API_KEY', 'RUNWAYML_API_SECRET', 'RUNWAY_API_KEY', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'NOUS_API_KEY',
   'FIRECRAWL_API_KEY', 'TAVILY_API_KEY', 'EXA_API_KEY', 'PARALLEL_API_KEY',
 ];
 
@@ -194,11 +194,15 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
   cfg.platform_toolsets = { ...(cfg.platform_toolsets ?? {}), api_server: ['hermes-api-server', ...(display ? ['computer_use'] : [])] };
   cfg.terminal = { ...(cfg.terminal ?? {}), cwd };
   if (cdp) cfg.browser = { ...(cfg.browser ?? {}), cdp_url: cdp };
-  cfg.mcp_servers = {
+  const mcp: Record<string, any> = {
     ...(cfg.mcp_servers ?? {}),
     ...extraMcpServers(),
     tribe: { url: `${env.mcpBaseUrl}/mcp/${botId}`, headers: { Authorization: `Bearer ${mcpToken(botId)}` }, timeout: 1800, connect_timeout: 30 },
   };
+  if (env.runwayDevMcpUrl && env.runwayApiSecret) {
+    mcp.runway_dev = { url: env.runwayDevMcpUrl, timeout: 1800, connect_timeout: 60 };
+  }
+  cfg.mcp_servers = mcp;
   if (env.hermesDefaultProvider && env.hermesDefaultModel) {
     cfg.model = { provider: env.hermesDefaultProvider, default: env.hermesDefaultModel };
     cfg.fallback_providers = [];
@@ -225,7 +229,10 @@ async function writeHome(botId: string): Promise<{ home: string; key: string; di
     if (!v) continue;
     // Tribe .env is source of truth for shared keys (so API key rotation updates every gateway).
     if (k === 'OPENROUTER_API_KEY' && process.env[k]) vars[k] = process.env[k]!;
-    else if (!vars[k]) vars[k] = v;
+    else if (k === 'RUNWAYML_API_SECRET' || k === 'RUNWAY_API_KEY') {
+      const rw = process.env.RUNWAYML_API_SECRET ?? process.env.RUNWAY_API_KEY;
+      if (rw) vars.RUNWAYML_API_SECRET = rw;
+    } else if (!vars[k]) vars[k] = v;
   }
   Object.assign(vars, { API_SERVER_ENABLED: 'true', API_SERVER_KEY: key, API_SERVER_PORT: String(b.engine_port), API_SERVER_HOST: '127.0.0.1' });
   if (cdp) vars.BROWSER_CDP_URL = cdp; else delete vars.BROWSER_CDP_URL;
