@@ -5,7 +5,7 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, userFromCookieHeader, userFromRequest, type AuthVars } from './lib/auth.js';
+import { createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, sessionTokenFromRequest, userFromCookieHeader, userFromRequest, userFromToken, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
@@ -80,6 +80,14 @@ function findOrCreateUser(email: string, name?: string, opts: { owner?: boolean 
 api.get('/auth/me', (c) => {
   const user = userFromRequest(c);
   return c.json({ user, devLogin: env.devLogin, googleLogin: composioReady });
+});
+
+/** Lets the web app store the session token for WebSocket/SSE when cookies are blocked (preview iframe). */
+api.post('/auth/session-sync', (c) => {
+  const token = sessionTokenFromRequest(c);
+  const user = userFromToken(token);
+  if (!user || !token) return c.json({ error: 'unauthenticated' }, 401);
+  return c.json({ sessionToken: token });
 });
 
 /** How long a Google sign-in may take from start to callback. */

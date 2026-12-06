@@ -72,6 +72,15 @@ export const useStore = create<State>((set, get) => ({
     try {
       const { user, devLogin, googleLogin } = await api.me();
       set({ user, devLogin, googleLogin, authChecked: true });
+      const { getSessionToken, setSessionToken } = await import('./lib/sessionAuth');
+      if (user && !getSessionToken()) {
+        try {
+          const { sessionToken } = await api.syncSession();
+          setSessionToken(sessionToken);
+        } catch {
+          /* cookie-only session may still work for fetch; screen socket needs the token in preview */
+        }
+      }
     } catch {
       set({ user: null, authChecked: true });
     }

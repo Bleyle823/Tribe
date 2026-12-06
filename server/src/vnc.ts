@@ -175,14 +175,27 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
     readyScreen(userId, botId).catch(() => {});
     const { password } = await orgo.vncPassword(computerId);
     const upUrl = `wss://www.orgo.ai/desktops/${computerId}/ws/websockify?token=${encodeURIComponent(password)}${screenId !== 'default' ? `&screen=${encodeURIComponent(screenId)}` : ''}`;
-    upstream = new WebSocket(upUrl, ['binary']);
-    upstream.on('message', (data: Buffer) => {
-      if (!piping) return fromUp.push(Buffer.from(data));
-      if (client.readyState === WebSocket.OPEN) client.send(data);
-    });
-    upstream.on('close', (code, reason) => { fromUp.close(new Error(`upstream closed ${code}`)); closeAll(1000, `upstream ${code} ${reason}`); });
-    upstream.on('error', (e) => { fromUp.close(e as Error); closeAll(1011, String(e)); });
-    await new Promise<void>((res, rej) => { upstream!.once('open', () => res()); upstream!.once('error', rej); });
+    let lastUpErr: Error | null = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        upstream = new WebSocket(upUrl, ['binary']);
+        upstream.on('message', (data: Buffer) => {
+          if (!piping) return fromUp.push(Buffer.from(data));
+          if (client.readyState === WebSocket.OPEN) client.send(data);
+        });
+        upstream.on('close', (code, reason) => { fromUp.close(new Error(`upstream closed ${code}`)); closeAll(1000, `upstream ${code} ${reason}`); });
+        upstream.on('error', (e) => { fromUp.close(e as Error); closeAll(1011, String(e)); });
+        await new Promise<void>((res, rej) => { upstream!.once('open', () => res()); upstream!.once('error', rej); });
+        lastUpErr = null;
+        break;
+      } catch (e: any) {
+        lastUpErr = e as Error;
+        try { upstream?.close(); } catch { /* */ }
+        upstream = null;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    if (!upstream) throw lastUpErr ?? new Error('Could not connect to the computer screen');
 
     const serverInit = await upstreamHandshake(fromUp, (b) => upstream!.send(b), password);
     await browserHandshake(fromClient, (b) => client.send(b), serverInit);
@@ -196,7 +209,7 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
       if (fwd.length) upstream.send(fwd);
     }
   } catch (e: any) {
-    console.warn('[vnc] relay failed', e?.message ?? e);
+    console.warn(`[vnc] relay failed bot=${botId}`, e?.message ?? e);
     closeAll(1011, String(e?.message ?? e));
   }
 }

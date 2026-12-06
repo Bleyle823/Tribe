@@ -29,6 +29,8 @@ export interface RoomMember { id: string; name: string; label: string; avatarSha
 
 export const api = {
   me: () => req<{ user: User | null; devLogin: boolean; googleLogin: boolean }>('GET', '/auth/me'),
+  /** Cookie session → token for WebSocket/SSE when third-party cookies are blocked in a preview. */
+  syncSession: () => req<{ sessionToken: string }>('POST', '/auth/session-sync'),
   devLogin: async (email: string, name?: string) => {
     const res = await req<{ ok: true; sessionToken?: string }>('POST', '/auth/dev', { email, name });
     if (res.sessionToken) setSessionToken(res.sessionToken);
