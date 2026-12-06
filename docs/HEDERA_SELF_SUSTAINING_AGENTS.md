@@ -62,7 +62,18 @@ node --env-file=.env scripts/hedera-e2e-live.mjs
 
 The provision script funds your operator EVM alias (`0x732e…` for the repo’s sample key), creates researcher / CFO / vendor / external payer accounts, and merges `.env`.
 
-### Manual setup
+### Manual operator fund (no PAT)
+
+1. Open [portal.hedera.com/faucet](https://portal.hedera.com/faucet) (testnet).
+2. Paste the operator **EVM** from your `.env` comment (for the repo sample key: `0x732e7f6c7eeb262e9862fb27d5ee78ee9c93d029`). Request **50–100 testnet HBAR** so the operator can create four child accounts (~15 HBAR) plus pay x402/fees.
+3. On the machine that has `HEDERA_PRIVATE_KEY` in `.env`:
+
+```bash
+node --env-file=.env scripts/hedera-after-manual-fund.mjs --wait
+node --env-file=.env scripts/hedera-e2e-live.mjs
+```
+
+### Manual setup (bring your own accounts)
 
 1. Create three agent accounts (researcher, scout, CFO) plus one **vendor** account (not yours — another team or a dedicated “xAI meter” account).
 2. Fund CFO and researcher with testnet HBAR; fund an **external payer** wallet for the qualifying payment.
