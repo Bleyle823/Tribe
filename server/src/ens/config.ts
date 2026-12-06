@@ -41,6 +41,6 @@ export async function ensChainStatus(): Promise<EnsChainStatus> {
     canPublish: desk.ensLive && !!key && resolverOk,
     canResolveOnChain: desk.ensLive,
     blockers,
-    explorerBase: 'https://sepolia.app/ens/name/',
+    explorerBase: 'https://sepolia.app.ens.domains/',
   };
 }

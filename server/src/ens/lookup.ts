@@ -59,7 +59,7 @@ export async function formatDomainDetails(domain: string): Promise<string> {
     `Parent config ENS_PARENT: ${desk.parent}`,
     `Address: ${address ?? 'None'}`,
     `Resolver: ${resolver ?? 'None'}`,
-    `Explorer: https://sepolia.app/ens/name/${name}`,
+    `Explorer: https://sepolia.app.ens.domains/${name}`,
   ];
   if (Object.keys(texts).length) {
     lines.push('Text records:');

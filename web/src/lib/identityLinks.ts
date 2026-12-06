@@ -1,8 +1,10 @@
-/** Prefer Sepolia when the deployment uses ENS_LIVE on testnet (default for hackathon demo). */
+/** Sepolia ENS manager (official app host; `sepolia.app` is not a valid DNS name). */
+export const ENS_SEPOLIA_EXPLORER = 'https://sepolia.app.ens.domains';
+
 export function ensExplorerNameUrl(name: string): string {
   const norm = name.trim().toLowerCase().replace(/\.$/, '');
-  if (!norm) return 'https://app.ens.domains/';
-  return `https://sepolia.app/ens/name/${encodeURIComponent(norm)}`;
+  if (!norm) return ENS_SEPOLIA_EXPLORER;
+  return `${ENS_SEPOLIA_EXPLORER}/${encodeURIComponent(norm)}`;
 }
 
 export function hashscanAccountUrl(accountId: string): string {

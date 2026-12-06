@@ -13,7 +13,7 @@ ENS_RESOLVER=                     # optional; Tribe infers from bleyleteam.eth i
 SERVER_URL=https://your-api.example.com
 ```
 
-**Publisher wallet:** `SEPOLIA_PRIVATE_KEY` must be the wallet that **controls** each name you update (parent owner, or a Permissioned Resolver allowlist). If publish reverts, compare your publisher address to the owner on [sepolia.app](https://sepolia.app/ens/name/bleyleteam.eth).
+**Publisher wallet:** `SEPOLIA_PRIVATE_KEY` must be the wallet that **controls** each name you update (parent owner, or a Permissioned Resolver allowlist). If publish reverts, compare your publisher address to the owner on [sepolia.app](https://sepolia.app.ens.domains/bleyleteam.eth).
 
 **Resolver (inferred today):** `bleyleteam.eth` on Sepolia uses resolver `0xb83723f6b44f58c16A2D440F8553cf722c68f31d`. You can set `ENS_RESOLVER` to that address explicitly.
 
@@ -23,7 +23,7 @@ Tribe publishes text for names like `researcher.bleyleteam.eth`. Those labels mu
 
 ### Option A — Tribe script / API (ENSv2 resolver records)
 
-On ENSv2 Sepolia, desk subnames can be **resolver data** under your parent (no separate `register` tx). `SEPOLIA_PRIVATE_KEY` **must control text on the parent’s Permissioned Resolver** — typically the wallet that owns `bleyleteam.eth` ([sepolia.app](https://sepolia.app/ens/name/bleyleteam.eth)).
+On ENSv2 Sepolia, desk subnames can be **resolver data** under your parent (no separate `register` tx). `SEPOLIA_PRIVATE_KEY` **must control text on the parent’s Permissioned Resolver** — typically the wallet that owns `bleyleteam.eth` ([sepolia.app](https://sepolia.app.ens.domains/bleyleteam.eth)).
 
 ```bash
 cd server && npx tsx scripts/ens-create-desk-subnames.ts

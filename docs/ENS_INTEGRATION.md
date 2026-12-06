@@ -46,7 +46,7 @@ Published keys (see `server/src/desk/fleet.ts`):
    - `SERVER_URL=https://…` (public base for MCP/A2A/x402 URLs in records)
 2. Sign in — Tribe seeds researcher/scout/CFO with subnames.
 3. Open **Web3 Desk** → **Publish fleet to Sepolia**.
-4. **Hire by ENS** resolves from chain when records exist; UI links open [Sepolia ENS](https://sepolia.app/) and Hashscan for Hedera accounts.
+4. **Hire by ENS** resolves from chain when records exist; UI links open [Sepolia ENS](https://sepolia.app.ens.domains/) and Hashscan for Hedera accounts.
 5. Run `cd server && npx tsx scripts/ens-verify.ts` — expect `source: sepolia` for desk roles.
 
 Without `ENS_LIVE`, resolve still serves the fleet from the server (functional offline demo); hire uses resolved payees, not hard-coded addresses in the client.
