@@ -47,10 +47,16 @@ HEDERA_PAT=<portal-personal-access-token>
 HEDERA_PRIVATE_KEY=<existing-ecdsa-hex-from-.env.example-comment>
 ```
 
-2. Run:
+2. Run **on your laptop** (Hedera Portal is behind Cloudflare; cloud agents often get HTTP 403):
 
 ```bash
 node --env-file=.env scripts/hedera-fund-and-provision.mjs
+```
+
+3. Copy `data/hedera-agents.local.json` into the agent workspace (or paste account IDs into `.env`), then on the server:
+
+```bash
+node scripts/hedera-merge-local-json.mjs
 node --env-file=.env scripts/hedera-e2e-live.mjs
 ```
 
