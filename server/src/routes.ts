@@ -5,7 +5,7 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, sessionTokenFromRequest, userFromCookieHeader, userFromRequest, userFromToken, type AuthVars } from './lib/auth.js';
+import { canDevLogin, createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, sessionTokenFromRequest, userFromCookieHeader, userFromRequest, userFromToken, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
@@ -159,10 +159,8 @@ api.get('/auth/google/callback', async (c) => {
 });
 
 api.post('/auth/dev', async (c) => {
-  // Email-only sign-in proves nothing about who is asking, so it only works for a local app and
-  // only for requests made on this machine: not from the LAN when the server listens there, and not
-  // passed on by a tunnel or proxy that says so (see isLocalRequest).
-  if (!env.devLogin || !isLocalRequest(c)) return c.json({ error: 'disabled' }, 403);
+  // Email-only sign-in is for dev: local socket peers and trusted IDE previews (see canDevLogin).
+  if (!canDevLogin(c)) return c.json({ error: 'disabled' }, 403);
   const peer = peerAddress(c);
   if (devSignIns.full(peer)) return tooMany(c, devSignIns, peer);
   devSignIns.count(peer);

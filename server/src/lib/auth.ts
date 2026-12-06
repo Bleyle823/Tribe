@@ -236,6 +236,16 @@ export function isLocalRequest(c: Context): boolean {
 }
 
 /**
+ * Dev email sign-in: same machine, or a browser on a trusted IDE preview origin (Cursor port forward).
+ * Still requires DEV_LOGIN=1 and the usual allowlist in findOrCreateUser.
+ */
+export function canDevLogin(c: Context): boolean {
+  if (!env.devLogin) return false;
+  if (isLocalRequest(c)) return true;
+  return isSameOriginRequest(c.req.header('origin'), c.req.header('sec-fetch-site'));
+}
+
+/**
  * Key for signing in from the machine the server runs on (POST /api/auth/owner). It is derived from
  * SESSION_SECRET, so only someone who can read the server's .env can make it:
  *   printf 'owner-login' | openssl dgst -sha256 -hmac "$SESSION_SECRET" -r | cut -d' ' -f1
