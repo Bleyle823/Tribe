@@ -38,8 +38,6 @@ Chat with each bot (OpenRouter or your Hermes provider), watch it work on its ow
 | **Web3 Desk** | Researcher / Scout / CFO pipeline: x402 headline, Polymarket scout book, Predera stake, **HCS audit trail**, ENS resolve-and-hire. |
 | **DeFi tools** | Hedera + EVM treasury swaps; optional **Uniswap Trading API** and **Polymarket** plugin tools over MCP. |
 
-Inspired by the clarity of [n8n Nod](https://github.com/n8n-io/nod) (“agents on your machine, ask before they act”), Tribe extends that idea to a **multi-agent team** and an **on-chain desk** with explicit caps and identity — not a single personal agent.
-
 ---
 
 ## See it in action
