@@ -23,6 +23,7 @@ import { initEngines } from './engine.js';
 import { ensureDeskAgentsForAllUsers } from './desk/seedAgents.js';
 import { sameOriginWrites } from './lib/auth.js';
 import { probeComposio } from './composio.js';
+import { initOrgoComputer } from './computer.js';
 import { resolveBoxData } from './paths.js';
 import { deskApi, x402Api } from './desk/routes.js';
 import './treasury/store.js';
@@ -73,6 +74,7 @@ if (compatEnv('NO_SCHEDULER') !== '1') {
 initProactive(enqueue);
 } else console.log('[tribe] scheduler disabled (TRIBE_NO_SCHEDULER=1)');
 startIdleWatcher();
+void initOrgoComputer();
 resolveBoxData().catch((e) => console.warn('[tribe] could not check the computer for its data folder:', e?.message ?? e));
 void probeComposio();
 initEngines();

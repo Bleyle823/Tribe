@@ -64,7 +64,37 @@ function rowFor(userId: string) {
     db.prepare("INSERT INTO computers(user_id,orgo_id,status,updated_at) VALUES (?, ?, 'starting', ?)").run(userId, env.orgoComputerId || null, now());
     r = db.prepare('SELECT * FROM computers WHERE user_id=?').get(userId);
   }
+  const id = env.orgoComputerId.trim();
+  if (id && r.orgo_id !== id) {
+    db.prepare('UPDATE computers SET orgo_id=? WHERE user_id=?').run(id, userId);
+    r.orgo_id = id;
+  }
+  if (id && r.error === 'ORGO_COMPUTER_ID is not set.') {
+    db.prepare("UPDATE computers SET error=NULL, status='absent', orgo_id=? WHERE user_id=?").run(id, userId);
+    r.error = null;
+    r.status = 'absent';
+  }
   return r;
+}
+
+/** On startup: log the configured Orgo computer and clear stale "not set" errors from before .env was filled in. */
+export async function initOrgoComputer(): Promise<void> {
+  const id = env.orgoComputerId.trim();
+  if (!id) {
+    console.warn('[computer] ORGO_COMPUTER_ID is unset — Orgo screens and desk commands are disabled.');
+    return;
+  }
+  try {
+    const c = await orgo.getComputer(id);
+    const status = mapStatus(c.asleep ? 'suspended' : c.status);
+    console.log(`[computer] Orgo computer ${id} (${c.name}) — ${c.status}${c.asleep ? ' (asleep)' : ''}`);
+    db.prepare(`UPDATE computers SET orgo_id=?, error=NULL, status=? WHERE error=?`).run(id, status, 'ORGO_COMPUTER_ID is not set.');
+  } catch (e: any) {
+    const msg = e instanceof OrgoError && e.status === 404
+      ? `Orgo computer ${id} was not found with ORGO_API_KEY — check ORGO_COMPUTER_ID.`
+      : String(e?.message ?? e);
+    console.error(`[computer] ${msg}`);
+  }
 }
 
 function setStatus(userId: string, status: ComputerState['status'], error: string | null = null) {
