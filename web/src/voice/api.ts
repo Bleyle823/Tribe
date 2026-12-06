@@ -1,4 +1,5 @@
 import type { VoiceOption } from '@shared/types';
+import { sessionAuthHeaders } from '../lib/sessionAuth';
 
 export interface VoiceSession {
   callId: string;
@@ -18,7 +19,12 @@ export interface VoiceSession {
 export interface VoiceOptions { voices: VoiceOption[]; languages: { code: string; name: string }[]; speeds: number[] }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`/api/voice${path}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(`/api/voice${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...sessionAuthHeaders() },
+    body: JSON.stringify(body),
+  });
   if (!res.ok) {
     let msg = res.statusText;
     try { msg = ((await res.json()) as { error?: string }).error ?? msg; } catch { /* not json */ }

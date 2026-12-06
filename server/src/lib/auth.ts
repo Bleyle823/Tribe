@@ -14,18 +14,72 @@ const TTL_MS = 30 * 24 * 3600 * 1000;
 
 export type AuthVars = { Variables: { user: User } };
 
+function sessionCookieSecure(c: Context): boolean {
+  if (env.appUrl.startsWith('https:')) return true;
+  // HTTPS previews (e.g. Cursor) still hit the API over loopback via Vite; browsers drop non-Secure cookies on https:// pages.
+  if (c.req.header('x-tribe-https') === '1') return true;
+  const host = (c.req.header('host') ?? '').toLowerCase();
+  return host.includes('.cursorvm.com') || host.includes('.cursor.com');
+}
+
 /** `owner`: the session was made with the owner key (or a sign-in link made with it), see userFromToken. */
-export function createSession(c: Context, userId: string, opts: { owner?: boolean } = {}) {
+export function createSession(c: Context, userId: string, opts: { owner?: boolean } = {}): string {
   const t = token();
   db.prepare('INSERT INTO auth_sessions(token,user_id,created_at,expires_at,owner) VALUES (?,?,?,?,?)').run(t, userId, now(), now() + TTL_MS, opts.owner ? 1 : 0);
-  setCookie(c, COOKIE, t, { httpOnly: true, sameSite: 'Lax', secure: env.appUrl.startsWith('https:'), path: '/', maxAge: TTL_MS / 1000 });
+  const secure = sessionCookieSecure(c);
+  setCookie(c, COOKIE, t, {
+    httpOnly: true,
+    sameSite: secure ? 'None' : 'Lax',
+    secure,
+    path: '/',
+    maxAge: TTL_MS / 1000,
+  });
+  return t;
+}
+
+function sessionTokenFromCookieHeader(cookieHeader: string | undefined): string | undefined {
+  const parts = cookieHeader?.split(/;\s*/) ?? [];
+  for (const name of [COOKIE, ...LEGACY_COOKIES]) {
+    const m = parts.find((p) => p.startsWith(`${name}=`));
+    if (m) return decodeURIComponent(m.slice(name.length + 1));
+  }
+  return undefined;
+}
+
+/** Session token from cookie, bearer header, `X-Tribe-Session`, or `?session=` (SSE / WebSocket when cookies are blocked). */
+export function sessionTokenFromParts(parts: {
+  cookieHeader?: string;
+  authorization?: string;
+  tribeSessionHeader?: string;
+  querySession?: string;
+}): string | undefined {
+  const fromCookie = sessionTokenFromCookieHeader(parts.cookieHeader);
+  if (fromCookie) return fromCookie;
+  const auth = parts.authorization;
+  if (auth?.startsWith('Bearer ')) return auth.slice('Bearer '.length).trim();
+  if (parts.tribeSessionHeader?.trim()) return parts.tribeSessionHeader.trim();
+  if (parts.querySession?.trim()) return parts.querySession.trim();
+  return undefined;
+}
+
+export function sessionTokenFromRequest(c: Context): string | undefined {
+  return sessionTokenFromParts({
+    cookieHeader: c.req.header('cookie'),
+    authorization: c.req.header('authorization'),
+    tribeSessionHeader: c.req.header('x-tribe-session'),
+    querySession: c.req.query('session'),
+  });
+}
+
+export function userFromRequest(c: Context): User | null {
+  return userFromToken(sessionTokenFromRequest(c));
 }
 
 export function destroySession(c: Context) {
+  const t = sessionTokenFromRequest(c);
+  if (t) db.prepare('DELETE FROM auth_sessions WHERE token=?').run(t);
   for (const name of [COOKIE, ...LEGACY_COOKIES]) {
-    const t = getCookie(c, name);
-    if (t) db.prepare('DELETE FROM auth_sessions WHERE token=?').run(t);
-    if (t !== undefined) deleteCookie(c, name, { path: '/' });
+    if (getCookie(c, name) !== undefined) deleteCookie(c, name, { path: '/' });
   }
 }
 
@@ -46,26 +100,61 @@ export function userFromToken(t: string | undefined): User | null {
 }
 
 export function userFromCookieHeader(cookieHeader: string | undefined): User | null {
-  const parts = cookieHeader?.split(/;\s*/) ?? [];
-  for (const name of [COOKIE, ...LEGACY_COOKIES]) {
-    const m = parts.find((p) => p.startsWith(`${name}=`));
-    const u = m ? userFromToken(decodeURIComponent(m.slice(name.length + 1))) : null;
-    if (u) return u;
-  }
-  return null;
+  return userFromToken(sessionTokenFromCookieHeader(cookieHeader));
 }
 
 export const requireUser: MiddlewareHandler<AuthVars> = async (c, next) => {
-  let u = userFromToken(getCookie(c, COOKIE));
-  if (!u) for (const name of LEGACY_COOKIES) { u = userFromToken(getCookie(c, name)); if (u) break; }
+  const u = userFromRequest(c);
   if (!u) return c.json({ error: 'unauthenticated' }, 401);
   c.set('user', u);
   await next();
 };
 
 const originOf = (u: string) => { try { return new URL(u).origin; } catch { return null; } };
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'] as const;
+
+/** Local dev is often opened as localhost or 127.0.0.1; treat them as the same app origin for CSRF / screen sockets. */
+function appOriginVariants(url: string): string[] {
+  const o = originOf(url);
+  if (!o) return [];
+  try {
+    const u = new URL(o);
+    if (!LOOPBACK_HOSTS.includes(u.hostname as (typeof LOOPBACK_HOSTS)[number])) return [o];
+    const port = u.port ? `:${u.port}` : '';
+    return LOOPBACK_HOSTS.map((h) => `${u.protocol}//${h}${port}`);
+  } catch {
+    return [o];
+  }
+}
+
 /** Origins the web app is served from: APP_URL, and SERVER_URL when the server serves the built app itself. */
-const appOrigins = new Set([originOf(env.appUrl), originOf(env.serverUrl)].filter((o): o is string => !!o));
+const appOrigins = new Set([env.appUrl, env.serverUrl].flatMap(appOriginVariants));
+
+/** Cloud / IDE previews (Cursor) often embed the app in a parent frame, so fetches are `cross-site` but Origin is still the preview host. */
+export function isTrustedPreviewOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return isTrustedPreviewHostname(host);
+  } catch {
+    return false;
+  }
+}
+
+function isTrustedPreviewHostname(host: string): boolean {
+  return host.endsWith('.cursorvm.com') || host === 'cursorvm.com' || host.endsWith('.cursor.com') || host === 'cursor.com';
+}
+
+/** Cursor port-forward previews put the app on a `*.cursorvm.com` Host even when Origin is missing on the socket. */
+export function isTrustedPreviewHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return false;
+  return isTrustedPreviewHostname(hostHeader.split(':')[0].toLowerCase());
+}
+
+/** Browser may open the bot screen socket (VNC relay). */
+export function mayOpenScreenSocket(origin: string | undefined, fetchSite: string | undefined, host: string | undefined): boolean {
+  return isSameOriginRequest(origin, fetchSite) || isTrustedPreviewHost(host);
+}
 
 /**
  * Whether a request may act with the user's cookie. Browsers say where a request comes from
@@ -75,7 +164,10 @@ const appOrigins = new Set([originOf(env.appUrl), originOf(env.serverUrl)].filte
  * ambient cookie.
  */
 export function isSameOriginRequest(origin: string | undefined, fetchSite: string | undefined): boolean {
-  if (fetchSite) return fetchSite === 'same-origin' || fetchSite === 'none';
+  if (fetchSite === 'same-origin' || fetchSite === 'none') return true;
+  if (isTrustedPreviewOrigin(origin)) return true;
+  if (origin && appOrigins.has(origin)) return true;
+  if (fetchSite) return false;
   if (origin) return appOrigins.has(origin);
   return true;
 }

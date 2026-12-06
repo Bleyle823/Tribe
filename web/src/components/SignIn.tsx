@@ -21,7 +21,17 @@ export function SignIn() {
     e.preventDefault();
     if (!email.includes('@')) { setError('Enter an email address'); return; }
     setBusy(true); setError(null);
-    try { await api.devLogin(email.trim(), name.trim() || undefined); await checkAuth(); } catch (err) { setError((err as Error).message); setBusy(false); }
+    try {
+      await api.devLogin(email.trim(), name.trim() || undefined);
+      await checkAuth();
+      if (!useStore.getState().user) {
+        setError('Could not start a session. Refresh the page and try again.');
+      }
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

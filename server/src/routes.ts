@@ -5,7 +5,7 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, userFromCookieHeader, type AuthVars } from './lib/auth.js';
+import { createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, sessionTokenFromRequest, userFromCookieHeader, userFromRequest, userFromToken, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
@@ -43,10 +43,28 @@ function maySignIn(email: string, owner: boolean): boolean {
   return env.localOnly;
 }
 
+function ensurePrimaryBot(userId: string) {
+  const row = db.prepare('SELECT id FROM bots WHERE user_id=? AND is_primary=1 LIMIT 1').get(userId) as { id: string } | undefined;
+  if (row) return;
+  try {
+    createBot(userId, {
+      name: env.primaryBotName,
+      label: env.primaryBotLabel,
+      description: 'Your main point of contact. Checks in proactively and coordinates work with your other Bots.',
+      avatarShape: 'blob',
+      avatarColor: 'black',
+      isPrimary: true,
+    });
+  } catch (e: any) {
+    console.warn(`[auth] could not create primary bot for ${userId}: ${e?.message ?? e}`);
+  }
+}
+
 function findOrCreateUser(email: string, name?: string, opts: { owner?: boolean } = {}) {
   const existing = db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email) as any;
   if (!maySignIn(email, !!opts.owner)) throw new UserError('This account is not allowed to sign in here.');
   if (existing) {
+    ensurePrimaryBot(existing.id as string);
     ensureDeskAgentsForUser(existing.id as string);
     return { id: existing.id as string, isNew: false };
   }
@@ -60,8 +78,16 @@ function findOrCreateUser(email: string, name?: string, opts: { owner?: boolean 
 // ---------- auth ----------
 
 api.get('/auth/me', (c) => {
-  const user = userFromCookieHeader(c.req.header('cookie'));
+  const user = userFromRequest(c);
   return c.json({ user, devLogin: env.devLogin, googleLogin: composioReady });
+});
+
+/** Lets the web app store the session token for WebSocket/SSE when cookies are blocked (preview iframe). */
+api.post('/auth/session-sync', (c) => {
+  const token = sessionTokenFromRequest(c);
+  const user = userFromToken(token);
+  if (!user || !token) return c.json({ error: 'unauthenticated' }, 401);
+  return c.json({ sessionToken: token });
 });
 
 /** How long a Google sign-in may take from start to callback. */
@@ -144,8 +170,8 @@ api.post('/auth/dev', async (c) => {
   if (!email?.includes('@')) return c.json({ error: 'email required' }, 400);
   try {
     const { id } = findOrCreateUser(email, name);
-    createSession(c, id);
-    return c.json({ ok: true });
+    const sessionToken = createSession(c, id);
+    return c.json({ ok: true, sessionToken });
   } catch (e: any) {
     return c.json({ error: e instanceof UserError ? e.message : 'could not sign in' }, 403);
   }
@@ -516,7 +542,7 @@ api.post('/apps/:slug/connect', async (c) => {
 });
 
 api.get('/apps/callback', async (c) => {
-  const userId = userFromCookieHeader(c.req.header('cookie'))?.id ?? '';
+  const userId = userFromRequest(c)?.id ?? '';
   const slug = c.req.query('slug') ?? '';
   // This route is unauthenticated and reflects `slug` into the page, so accept only toolkit-slug shapes.
   if (!/^[a-z0-9_-]{1,64}$/i.test(slug)) return c.text('Invalid app.', 400);

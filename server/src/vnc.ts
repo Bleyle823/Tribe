@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { db } from './db.js';
-import { isSameOriginRequest, userFromCookieHeader } from './lib/auth.js';
+import { mayOpenScreenSocket, sessionTokenFromParts, userFromToken } from './lib/auth.js';
 import { vncAuthResponse } from './lib/des.js';
 import { orgo } from './orgo.js';
 import { readyScreen, screenFor } from './computer.js';
@@ -119,7 +119,7 @@ function msgLength(b: Buffer): number {
 }
 
 export function attachVncRelay(server: Server) {
-  const wss = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => (protocols.has('binary') ? 'binary' : false) });
+  const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -128,14 +128,24 @@ export function attachVncRelay(server: Server) {
     // A page on another site must not be able to open (and in control mode, drive) a bot's screen
     // with the user's cookie: browsers send Origin on every WebSocket handshake.
     const header = (h: string | string[] | undefined) => (Array.isArray(h) ? h[0] : h);
-    if (!isSameOriginRequest(header(req.headers.origin), header(req.headers['sec-fetch-site']))) {
+    const origin = header(req.headers.origin);
+    const fetchSite = header(req.headers['sec-fetch-site']);
+    const host = header(req.headers.host);
+    if (!mayOpenScreenSocket(origin, fetchSite, host)) {
+      console.warn('[vnc] screen socket refused', { origin, fetchSite, host });
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
       return;
     }
-    const user = userFromCookieHeader(req.headers.cookie);
+    const sess = sessionTokenFromParts({
+      cookieHeader: header(req.headers.cookie),
+      authorization: header(req.headers.authorization),
+      querySession: url.searchParams.get('session') ?? undefined,
+    });
+    const user = userFromToken(sess);
     const bot = user ? (db.prepare('SELECT * FROM bots WHERE id=? AND user_id=?').get(m[1], user.id) as any) : null;
     if (!user || !bot) {
+      console.warn('[vnc] screen socket unauthorized', { botId: m[1], hasSession: !!sess });
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
@@ -170,14 +180,27 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
     readyScreen(userId, botId).catch(() => {});
     const { password } = await orgo.vncPassword(computerId);
     const upUrl = `wss://www.orgo.ai/desktops/${computerId}/ws/websockify?token=${encodeURIComponent(password)}${screenId !== 'default' ? `&screen=${encodeURIComponent(screenId)}` : ''}`;
-    upstream = new WebSocket(upUrl, ['binary']);
-    upstream.on('message', (data: Buffer) => {
-      if (!piping) return fromUp.push(Buffer.from(data));
-      if (client.readyState === WebSocket.OPEN) client.send(data);
-    });
-    upstream.on('close', (code, reason) => { fromUp.close(new Error(`upstream closed ${code}`)); closeAll(1000, `upstream ${code} ${reason}`); });
-    upstream.on('error', (e) => { fromUp.close(e as Error); closeAll(1011, String(e)); });
-    await new Promise<void>((res, rej) => { upstream!.once('open', () => res()); upstream!.once('error', rej); });
+    let lastUpErr: Error | null = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        upstream = new WebSocket(upUrl, ['binary']);
+        upstream.on('message', (data: Buffer) => {
+          if (!piping) return fromUp.push(Buffer.from(data));
+          if (client.readyState === WebSocket.OPEN) client.send(data);
+        });
+        upstream.on('close', (code, reason) => { fromUp.close(new Error(`upstream closed ${code}`)); closeAll(1000, `upstream ${code} ${reason}`); });
+        upstream.on('error', (e) => { fromUp.close(e as Error); closeAll(1011, String(e)); });
+        await new Promise<void>((res, rej) => { upstream!.once('open', () => res()); upstream!.once('error', rej); });
+        lastUpErr = null;
+        break;
+      } catch (e: any) {
+        lastUpErr = e as Error;
+        try { upstream?.close(); } catch { /* */ }
+        upstream = null;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    if (!upstream) throw lastUpErr ?? new Error('Could not connect to the computer screen');
 
     const serverInit = await upstreamHandshake(fromUp, (b) => upstream!.send(b), password);
     await browserHandshake(fromClient, (b) => client.send(b), serverInit);
@@ -191,7 +214,7 @@ async function relay(client: WebSocket, userId: string, botId: string, mode: 'wa
       if (fwd.length) upstream.send(fwd);
     }
   } catch (e: any) {
-    console.warn('[vnc] relay failed', e?.message ?? e);
+    console.warn(`[vnc] relay failed bot=${botId}`, e?.message ?? e);
     closeAll(1011, String(e?.message ?? e));
   }
 }

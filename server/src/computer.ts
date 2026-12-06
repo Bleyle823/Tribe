@@ -31,6 +31,13 @@ function botDeskRole(botId: string): string {
 
 const isPrimaryEngine = (botId: string) => (db.prepare('SELECT engine FROM bots WHERE id=?').get(botId) as any)?.engine === 'primary';
 
+/** Default Orgo display (:99) — bound to the primary Hermes agent or the account's chief-of-staff bot. */
+function usesDefaultScreen(botId: string): boolean {
+  const r = db.prepare('SELECT engine, is_primary FROM bots WHERE id=?').get(botId) as any;
+  if (!r) return false;
+  return r.engine === 'primary' || !!r.is_primary;
+}
+
 /** Orgo host this bot's screen and shell commands should use. */
 export function orgoIdForBot(botId: string): string {
   if (isPrimaryEngine(botId)) return requireOrgoId(env.orgoComputerId);
@@ -57,7 +64,37 @@ function rowFor(userId: string) {
     db.prepare("INSERT INTO computers(user_id,orgo_id,status,updated_at) VALUES (?, ?, 'starting', ?)").run(userId, env.orgoComputerId || null, now());
     r = db.prepare('SELECT * FROM computers WHERE user_id=?').get(userId);
   }
+  const id = env.orgoComputerId.trim();
+  if (id && r.orgo_id !== id) {
+    db.prepare('UPDATE computers SET orgo_id=? WHERE user_id=?').run(id, userId);
+    r.orgo_id = id;
+  }
+  if (id && r.error === 'ORGO_COMPUTER_ID is not set.') {
+    db.prepare("UPDATE computers SET error=NULL, status='absent', orgo_id=? WHERE user_id=?").run(id, userId);
+    r.error = null;
+    r.status = 'absent';
+  }
   return r;
+}
+
+/** On startup: log the configured Orgo computer and clear stale "not set" errors from before .env was filled in. */
+export async function initOrgoComputer(): Promise<void> {
+  const id = env.orgoComputerId.trim();
+  if (!id) {
+    console.warn('[computer] ORGO_COMPUTER_ID is unset — Orgo screens and desk commands are disabled.');
+    return;
+  }
+  try {
+    const c = await orgo.getComputer(id);
+    const status = mapStatus(c.asleep ? 'suspended' : c.status);
+    console.log(`[computer] Orgo computer ${id} (${c.name}) — ${c.status}${c.asleep ? ' (asleep)' : ''}`);
+    db.prepare(`UPDATE computers SET orgo_id=?, error=NULL, status=? WHERE error=?`).run(id, status, 'ORGO_COMPUTER_ID is not set.');
+  } catch (e: any) {
+    const msg = e instanceof OrgoError && e.status === 404
+      ? `Orgo computer ${id} was not found with ORGO_API_KEY — check ORGO_COMPUTER_ID.`
+      : String(e?.message ?? e);
+    console.error(`[computer] ${msg}`);
+  }
 }
 
 function setStatus(userId: string, status: ComputerState['status'], error: string | null = null) {
@@ -196,7 +233,7 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
   const taken = takenScreenIds(id);
   const existing = await orgo.listScreens(id);
   let screen: OrgoScreen | undefined;
-  const ownHost = dedicatedComputer(botId) || isPrimaryEngine(botId);
+  const ownHost = dedicatedComputer(botId) || usesDefaultScreen(botId);
   if (ownHost) {
     screen = existing.find((s) => s.id === 'default' || s.default) ?? ({ id: 'default', display: ':99', width: 0, height: 0, default: true } as OrgoScreen);
     screen = { ...screen, id: 'default' };
