@@ -1,5 +1,6 @@
 import { normalize } from 'viem/ens';
 import { desk } from '../desk/config.js';
+import { ensSepoliaExplorerUrl } from './explorer.js';
 import { publicClient } from './sepolia.js';
 
 const AGENT_TEXT_KEYS = [
@@ -59,7 +60,7 @@ export async function formatDomainDetails(domain: string): Promise<string> {
     `Parent config ENS_PARENT: ${desk.parent}`,
     `Address: ${address ?? 'None'}`,
     `Resolver: ${resolver ?? 'None'}`,
-    `Explorer: https://sepolia.app.ens.domains/${name}`,
+    `Explorer: ${ensSepoliaExplorerUrl(name)}`,
   ];
   if (Object.keys(texts).length) {
     lines.push('Text records:');

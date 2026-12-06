@@ -1,4 +1,5 @@
 import { desk } from '../desk/config.js';
+import { ENS_SEPOLIA_EXPLORER } from './explorer.js';
 import { effectiveResolver } from './sepolia.js';
 
 export type EnsChainStatus = {
@@ -41,6 +42,6 @@ export async function ensChainStatus(): Promise<EnsChainStatus> {
     canPublish: desk.ensLive && !!key && resolverOk,
     canResolveOnChain: desk.ensLive,
     blockers,
-    explorerBase: 'https://sepolia.app.ens.domains/',
+    explorerBase: `${ENS_SEPOLIA_EXPLORER}/`,
   };
 }

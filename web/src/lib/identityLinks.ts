@@ -1,9 +1,10 @@
-/** Sepolia ENS manager (official app host; `sepolia.app` is not a valid DNS name). */
+/** Keep in sync with server/src/ens/explorer.ts (`sepolia.app` alone is NXDOMAIN). */
 export const ENS_SEPOLIA_EXPLORER = 'https://sepolia.app.ens.domains';
 
 export function ensExplorerNameUrl(name: string): string {
   const norm = name.trim().toLowerCase().replace(/\.$/, '');
   if (!norm) return ENS_SEPOLIA_EXPLORER;
+  // Official Sepolia ENS app path: /name.eth — not https://sepolia.app/ens/name/...
   return `${ENS_SEPOLIA_EXPLORER}/${encodeURIComponent(norm)}`;
 }
 
