@@ -56,7 +56,37 @@ function defaultDbPath(): string {
 }
 
 const hermesHome = process.env.HERMES_HOME_PRIMARY ?? path.join(os.homedir(), '.hermes');
-const appUrl = process.env.APP_URL ?? 'http://localhost:5173';
+
+function normalizePublicUrl(raw: string): string {
+  const v = raw.trim().replace(/\/+$/, '');
+  if (!v) return v;
+  return /^https?:\/\//i.test(v) ? v : `https://${v}`;
+}
+
+/** Cursor / Grok Live Apps and similar hosts inject CURSOR_APP_ID; public URL may arrive after publish. */
+function resolveDeployedUrls(): { appUrl: string; serverUrl: string } {
+  const port = Number(process.env.PORT ?? 8787);
+  const candidates = [
+    process.env.CURSOR_APP_URL,
+    process.env.APP_URL,
+    process.env.SERVER_URL,
+    process.env.RENDER_EXTERNAL_URL,
+    process.env.FLY_APP_NAME ? `https://${process.env.FLY_APP_NAME}.fly.dev` : '',
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  ].map((s) => (s ?? '').trim()).filter(Boolean);
+  for (const c of candidates) {
+    const url = normalizePublicUrl(c);
+    if (url && !isLoopbackUrl(url)) return { appUrl: url, serverUrl: url };
+  }
+  const app = (process.env.APP_URL ?? 'http://localhost:5173').trim();
+  const server = (process.env.SERVER_URL ?? `http://localhost:${port}`).trim();
+  return { appUrl: app, serverUrl: server };
+}
+
+const deployed = resolveDeployedUrls();
+const appUrl = deployed.appUrl;
+const serverUrl = deployed.serverUrl;
+const cursorHosted = Boolean(process.env.CURSOR_APP_ID?.trim() || process.env.TRIBE_HOSTED === '1');
 
 /** `hermes` CLI: env override, else monorepo install (Cloud Agent), else PATH. */
 function resolveHermesBin(): string {
@@ -77,7 +107,9 @@ export const env = {
   host: process.env.HOST || (isLoopbackUrl(appUrl) ? '127.0.0.1' : undefined),
   appUrl,
   /** Public URL of this server, used for OAuth callbacks. */
-  serverUrl: process.env.SERVER_URL ?? `http://localhost:${process.env.PORT ?? 8787}`,
+  serverUrl,
+  /** Cursor Live App / Grok Build hosted runtime (secrets from Apps dashboard, no .env file). */
+  cursorHosted,
   /** The app is only reachable at a local address (development). Some conveniences are limited to this. */
   localOnly: isLoopbackUrl(appUrl),
   xaiKey: req('XAI_API_KEY'),
@@ -87,7 +119,7 @@ export const env = {
   sessionSecret: sessionSecret(),
   /** Email-only sign-in for testing. Honoured only when APP_URL is a local address (see routes.ts). */
   devLogin: process.env.DEV_LOGIN === '1' && isLoopbackUrl(appUrl),
-  dbPath: process.env.DB_PATH ?? defaultDbPath(),
+  dbPath: process.env.DB_PATH ?? (cursorHosted ? '/tmp/tribe.db' : defaultDbPath()),
 
   // ---- Hermes engine ----
   /** The `hermes` CLI used to start a gateway for each extra bot. */
@@ -97,10 +129,10 @@ export const env = {
   hermesUrl: (process.env.HERMES_URL ?? 'http://127.0.0.1:8642').replace(/\/+$/, ''),
   hermesKey: process.env.HERMES_KEY ?? '',
   /** Where each extra bot's own Hermes home lives. Must be outside ~/.hermes so it is a separate tenant. */
-  enginesDir: process.env.ENGINES_DIR ?? new URL('../../data/engines', import.meta.url).pathname,
+  enginesDir: process.env.ENGINES_DIR ?? (cursorHosted ? '/tmp/tribe-engines' : new URL('../../data/engines', import.meta.url).pathname),
   enginePortBase: Number(process.env.ENGINE_PORT_BASE ?? 8650),
   /** URL the Hermes gateways use to reach this server's MCP endpoint. */
-  mcpBaseUrl: (process.env.MCP_BASE_URL ?? `http://127.0.0.1:${process.env.PORT ?? 8787}`).replace(/\/+$/, ''),
+  mcpBaseUrl: (process.env.MCP_BASE_URL ?? (isLoopbackUrl(serverUrl) ? `http://127.0.0.1:${process.env.PORT ?? 8787}` : serverUrl)).replace(/\/+$/, ''),
   /** Extra MCP servers every managed bot gets, as a JSON object of Hermes `mcp_servers` entries (e.g. X's XMCP). */
   extraMcpServers: process.env.EXTRA_MCP_SERVERS ?? '',
   primaryBotName: process.env.PRIMARY_BOT_NAME ?? 'Doug',
@@ -163,8 +195,11 @@ export function orgoComputerForDeskRole(role: string): string {
   return m[role] ?? '';
 }
 
-if (process.env.DEV_LOGIN === '1' && !env.devLogin) {
+if (process.env.DEV_LOGIN === '1' && !env.devLogin && !env.cursorHosted) {
   console.warn('[env] DEV_LOGIN=1 is ignored because APP_URL is not a local address. Use scripts/sign-in-link.sh instead.');
+}
+if (env.cursorHosted) {
+  console.log(`[env] Cursor hosted mode appUrl=${env.appUrl} mcpBaseUrl=${env.mcpBaseUrl}`);
 }
 if (!env.localOnly && !env.allowedEmails.length) {
   console.warn('[env] ALLOWED_EMAILS is empty and APP_URL is public: nobody can sign in with Google, and only sign-ins made with scripts/sign-in-link.sh keep working. Set ALLOWED_EMAILS to let people in.');

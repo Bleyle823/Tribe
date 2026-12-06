@@ -1,0 +1,20 @@
+{
+  "env": {
+    "TRIBE_HOSTED": "1",
+    "HOST": "0.0.0.0",
+    "DEV_LOGIN": "1",
+    "TRIBE_NO_SCHEDULER": "1",
+    "TRIBE_DESK_DRY": "1",
+    "TRIBE_TREASURY_DRY": "1",
+    "HERMES_DEFAULT_PROVIDER": "openrouter",
+    "HERMES_DEFAULT_MODEL": "upstage/solar-mini-4-5",
+    "TRIBE_VOICE_TTS_PROVIDER": "runway",
+    "TRIBE_PLUGIN_RUNWAY": "1",
+    "DB_PATH": "/tmp/tribe.db",
+    "ENGINES_DIR": "/tmp/tribe-engines",
+    "ENGINE_PORT_BASE": "8650",
+    "MAX_BOTS": "2",
+    "PRIMARY_BOT_NAME": "Doug",
+    "PRIMARY_BOT_LABEL": "Chief of Staff"
+  }
+}

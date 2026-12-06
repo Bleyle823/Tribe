@@ -149,6 +149,8 @@ function isTrustedPreviewHostname(host: string): boolean {
     || host === 'cursor.com'
     || host.endsWith('.agent.cvm.dev')
     || host.endsWith('.cvm.dev')
+    || host.endsWith('.apps.grok.bot')
+    || host.endsWith('.grok.bot')
   );
 }
 
