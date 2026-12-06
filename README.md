@@ -2,7 +2,7 @@
 
 **A team of AI agents on one shared computer — with a Web3 desk that can research, disagree, and stake on Hedera.**
 
-Chat with each bot, watch it work on its own screen, connect Gmail and Slack through Composio, talk over xAI voice, and open **Desk** when you want ENS-named agents, prediction-market signals, treasury swaps, and a 3D office view.
+Chat with each bot (OpenRouter or your Hermes provider), watch it work on its own **Orgo** screen, connect Gmail and Slack through Composio, talk on **Runway** voice calls (Hermes + browser speech), and open **Desk** for ENS-named agents, prediction-market signals, treasury swaps, and a 3D office view.
 
 ---
 
@@ -33,7 +33,8 @@ Chat with each bot, watch it work on its own screen, connect Gmail and Slack thr
 | **Multiple bots, one machine** | Each bot gets a Hermes agent loop, memory, and (except the primary) its own **Orgo screen** and Chrome profile. |
 | **Real computer work** | Bots browse, draft files, and run tools you can **watch live** (noVNC) or approve in chat. |
 | **Connected apps** | Composio: search tools, run actions, **approve** before sensitive reads/writes. |
-| **Voice** | xAI realtime: hand off to the text agent for real work. |
+| **Chat models** | Hermes gateways per bot; **OpenRouter** supported (e.g. `upstage/solar-mini-4-5`) via `OPENROUTER_API_KEY`. |
+| **Voice** | Default with **Runway** TTS: live calls use browser speech → Hermes turns → Runway audio; hand off to the text agent for real work. Optional **xAI Grok realtime** via `TRIBE_VOICE_CALL_PROVIDER=xai`. |
 | **Web3 Desk** | Researcher / Scout / CFO pipeline: x402 headline, Polymarket scout book, Predera stake, **HCS audit trail**, ENS resolve-and-hire. |
 | **DeFi tools** | Hedera + EVM treasury swaps; optional **Uniswap Trading API** and **Polymarket** plugin tools over MCP. |
 
@@ -129,6 +130,7 @@ Plugins register extra MCP tools at startup:
 |--------|-------|--------|
 | **polymarket** | `polymarket_list_markets`, `polymarket_market_info`, `polymarket_market_prices`, `polymarket_market_history` | Default on (`TRIBE_PLUGIN_POLYMARKET=0` to disable) |
 | **uniswap** | `uniswap_quote_swap`, `swap_via_uniswap` | `UNISWAP_API_KEY` or `TRIBE_PLUGIN_UNISWAP=1` |
+| **runway** | `runway_generate_speech` | `RUNWAYML_API_SECRET` or `TRIBE_PLUGIN_RUNWAY=1` |
 
 Registry: [`server/src/plugins/registry.ts`](server/src/plugins/registry.ts) · List: `GET /api/desk/plugins` · Uniswap feedback: [`FEEDBACK.md`](FEEDBACK.md)
 
@@ -214,7 +216,19 @@ Copy [`.env.example`](.env.example). High-signal groups:
 
 ### Core app
 
-`SESSION_SECRET`, `APP_URL`, `SERVER_URL`, `OWNER_EMAIL`, `ALLOWED_EMAILS`, `HERMES_URL`, `ORGO_*`, `COMPOSIO_API_KEY`, `XAI_API_KEY`
+`SESSION_SECRET`, `APP_URL`, `SERVER_URL`, `OWNER_EMAIL`, `ALLOWED_EMAILS`, `HERMES_URL`, `ORGO_*`, `COMPOSIO_API_KEY`, `XAI_API_KEY` (required at startup; used for `x_search`, STT fallback, and optional xAI voice)
+
+### Chat & voice
+
+| Variable | Purpose |
+|----------|---------|
+| `OPENROUTER_API_KEY` | Route Hermes chat through OpenRouter |
+| `HERMES_DEFAULT_PROVIDER` / `HERMES_DEFAULT_MODEL` | Pin managed gateways (e.g. `openrouter` + `upstage/solar-mini-4-5`) |
+| `RUNWAYML_API_SECRET` | Runway **text_to_speech** for preview, office, and default live calls |
+| `TRIBE_VOICE_TTS_PROVIDER` | `runway` \| `xai` for non-call speech |
+| `TRIBE_VOICE_CALL_PROVIDER` | `runway` (default when Runway key set) \| `xai` for Grok realtime WebSocket |
+
+Smoke tests: `npm run verify:openrouter` · `npm run verify:runway`
 
 ### Hedera and ENS
 
@@ -277,6 +291,9 @@ Plan: [`docs/HACKATHON_PLAN.md`](docs/HACKATHON_PLAN.md) · Pitch: [`docs/PITCH_
 | `npm run build` | Production build |
 | `npm run typecheck` | TypeScript |
 | `npm run verify:composio` | Composio smoke test |
+| `npm run verify:openrouter` | Hermes chat via OpenRouter |
+| `npm run verify:runway` | Runway TTS smoke test |
+| `npm run verify:uniswap` | Uniswap Trading API quote |
 
 ---
 
@@ -292,7 +309,7 @@ Not in the default desk path. Scout and plugins **read** markets; execution for 
 [Nod](https://github.com/n8n-io/nod) is a polished **single** open-source personal agent with Pi runtime, Vault, and strong trust UX. Tribe is a **team** of Hermes agents on shared infrastructure plus an optional **Web3 desk** (ENS, x402, multi-agent committee, plugins). Different scope; similar emphasis on **your machine**, **approvals**, and **visible actions**.
 
 **Where do models run?**  
-Hermes gateways (subscription or API keys per bot). xAI is used for `x_search` and voice.
+Hermes gateways per bot — configure provider/model in bot settings or pin defaults with `HERMES_DEFAULT_*` and `OPENROUTER_API_KEY`. **xAI** powers `x_search` (and optional realtime voice). **Runway** powers default voice audio when `RUNWAYML_API_SECRET` is set.
 
 **Is this production-ready for mainnet?**  
 Treat as **research / hackathon / self-hosted**. Review keys, caps, and [SECURITY.md](SECURITY.md) before real funds.

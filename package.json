@@ -1,7 +1,7 @@
 {
   "name": "tribe",
   "private": true,
-  "description": "Tribe: a team of Hermes agents, each with its own screen on one Orgo computer, with Composio apps and xAI voice.",
+  "description": "Team of Hermes agents on one Orgo computer—Composio apps, OpenRouter chat, Runway voice, Hedera/ENS Web3 desk.",
   "workspaces": ["server", "web"],
   "scripts": {
     "dev": "npm run dev -w server & npm run dev -w web",
