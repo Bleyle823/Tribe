@@ -111,8 +111,24 @@ export const requireUser: MiddlewareHandler<AuthVars> = async (c, next) => {
 };
 
 const originOf = (u: string) => { try { return new URL(u).origin; } catch { return null; } };
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'] as const;
+
+/** Local dev is often opened as localhost or 127.0.0.1; treat them as the same app origin for CSRF / screen sockets. */
+function appOriginVariants(url: string): string[] {
+  const o = originOf(url);
+  if (!o) return [];
+  try {
+    const u = new URL(o);
+    if (!LOOPBACK_HOSTS.includes(u.hostname as (typeof LOOPBACK_HOSTS)[number])) return [o];
+    const port = u.port ? `:${u.port}` : '';
+    return LOOPBACK_HOSTS.map((h) => `${u.protocol}//${h}${port}`);
+  } catch {
+    return [o];
+  }
+}
+
 /** Origins the web app is served from: APP_URL, and SERVER_URL when the server serves the built app itself. */
-const appOrigins = new Set([originOf(env.appUrl), originOf(env.serverUrl)].filter((o): o is string => !!o));
+const appOrigins = new Set([env.appUrl, env.serverUrl].flatMap(appOriginVariants));
 
 /** Cloud / IDE previews (Cursor) often embed the app in a parent frame, so fetches are `cross-site` but Origin is still the preview host. */
 export function isTrustedPreviewOrigin(origin: string | undefined): boolean {
@@ -135,6 +151,7 @@ export function isTrustedPreviewOrigin(origin: string | undefined): boolean {
 export function isSameOriginRequest(origin: string | undefined, fetchSite: string | undefined): boolean {
   if (fetchSite === 'same-origin' || fetchSite === 'none') return true;
   if (isTrustedPreviewOrigin(origin)) return true;
+  if (origin && appOrigins.has(origin)) return true;
   if (fetchSite) return false;
   if (origin) return appOrigins.has(origin);
   return true;

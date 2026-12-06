@@ -31,6 +31,13 @@ function botDeskRole(botId: string): string {
 
 const isPrimaryEngine = (botId: string) => (db.prepare('SELECT engine FROM bots WHERE id=?').get(botId) as any)?.engine === 'primary';
 
+/** Default Orgo display (:99) — bound to the primary Hermes agent or the account's chief-of-staff bot. */
+function usesDefaultScreen(botId: string): boolean {
+  const r = db.prepare('SELECT engine, is_primary FROM bots WHERE id=?').get(botId) as any;
+  if (!r) return false;
+  return r.engine === 'primary' || !!r.is_primary;
+}
+
 /** Orgo host this bot's screen and shell commands should use. */
 export function orgoIdForBot(botId: string): string {
   if (isPrimaryEngine(botId)) return requireOrgoId(env.orgoComputerId);
@@ -196,7 +203,7 @@ async function lease(userId: string, botId: string): Promise<BotScreen> {
   const taken = takenScreenIds(id);
   const existing = await orgo.listScreens(id);
   let screen: OrgoScreen | undefined;
-  const ownHost = dedicatedComputer(botId) || isPrimaryEngine(botId);
+  const ownHost = dedicatedComputer(botId) || usesDefaultScreen(botId);
   if (ownHost) {
     screen = existing.find((s) => s.id === 'default' || s.default) ?? ({ id: 'default', display: ':99', width: 0, height: 0, default: true } as OrgoScreen);
     screen = { ...screen, id: 'default' };
