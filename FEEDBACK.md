@@ -30,6 +30,7 @@ Pattern follows the MIT **uniswap-ai** swap-integration skill (quote + swap endp
 2. **Router allowlist** — Swap responses return `swap.to`; we enforce `EVM_ROUTER_ALLOWLIST` for security. First live test failed until we added the returned router from a dry quote to env — docs could list common router addresses per chain or a “trusted routers” endpoint.
 3. **Simulate vs broadcast** — We set `simulateTransaction: false` and broadcast ourselves with viem; clarify when the API returns a ready-to-sign tx vs simulation-only for agent runtimes.
 4. **Rate limits / errors** — HTTP 4xx bodies are plain text; structured error codes (e.g. insufficient liquidity, unsupported pair) would improve agent retry logic.
+5. **Base Sepolia routing** — `UpstreamTimeoutError` on chain `84532` USDC→ETH was frequent during our cloud-agent runs; the same key succeeded immediately on **Ethereum mainnet** (`chainId: 1`). Retry helpers or clearer per-chain health in the dashboard would help agents pick a working chain.
 
 ---
 
