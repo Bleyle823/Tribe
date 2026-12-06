@@ -1,7 +1,7 @@
 import { db, now } from './db.js';
 import { hub } from './lib/hub.js';
 import type { Bot, DeskRole, LiveState, Row, RowBody, RowKind, Routine, Task } from './types.js';
-import { buildRecordFromBot, fullEnsName } from './desk/botFleet.js';
+import { buildRecordFromBot, fullEnsName, identityFieldsFromRow } from './desk/botFleet.js';
 import { Cron } from 'croner';
 
 // ---------- bots ----------
@@ -46,6 +46,7 @@ export function toBot(r: any): Bot {
     hcs14: buildRecordFromBot(r)?.hcs14 ?? '',
     evmAddress: r.evm_address ?? '',
     evmChainId: r.evm_chain_id != null ? Number(r.evm_chain_id) : null,
+    ...identityFieldsFromRow(r),
   };
 }
 

@@ -5,7 +5,8 @@ import { useStore } from '../store';
 import type { OfficeAgent } from './Office3D';
 import { AgentRoleIcon } from '../avatar/AgentRoleIcon';
 import { EnsLabel, EnsMark, EnsNameLink } from '../components/EnsMark';
-import { ensSepoliaUrl } from '../lib/ensExplorer';
+import { HederaAccountLink, ServiceEndpointLinks } from '../components/IdentityLinkRow';
+import { absoluteServiceUrl } from '../lib/identityLinks';
 
 const Office3D = lazy(() => import('./Office3D').then((m) => ({ default: m.Office3D })));
 import './desk.css';
@@ -18,6 +19,11 @@ type AgentState = {
   description: string;
   hederaAccount: string;
   hcs14: string;
+  mcpUrl?: string;
+  a2aUrl?: string;
+  x402Url?: string;
+  endpoint?: string;
+  onSepolia?: boolean;
   pose: { pose: string; line: string };
 };
 
@@ -30,6 +36,11 @@ type BotIdentity = {
   hederaAccount: string;
   deskRole: string;
   hcs14: string;
+  mcpUrl?: string;
+  a2aUrl?: string;
+  x402Url?: string;
+  payAsset?: string;
+  endpoint?: string;
 };
 
 type Decision = {
@@ -77,6 +88,7 @@ type EnsStatus = {
 
 type DeskState = {
   dry: boolean;
+  ensLive?: boolean;
   parent: string;
   ens: EnsStatus;
   bots: BotIdentity[];
@@ -116,7 +128,12 @@ export function DeskView() {
   const [publishNote, setPublishNote] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    deskFetch<DeskState>('/api/desk/state').then(setState).catch((e: Error) => setError(e.message));
+    deskFetch<DeskState>('/api/desk/state')
+      .then((s) => {
+        setState(s);
+        void useStore.getState().loadBots();
+      })
+      .catch((e: Error) => setError(e.message));
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -182,7 +199,7 @@ export function DeskView() {
     setError(null);
     setPublishNote(null);
     try {
-      const result = await deskFetch<{ published: boolean; reason: string; txs?: number }>('/api/desk/ens/publish', { method: 'POST', body: '{}' });
+      const result = await deskFetch<{ published: boolean; reason: string; txs?: number; names?: string[] }>('/api/desk/publish', { method: 'POST', body: '{}' });
       setPublishNote(result.reason);
       load();
     } catch (e) {
@@ -246,16 +263,14 @@ export function DeskView() {
           <span className="desk__chip desk__chip--ens">
             <EnsLabel markSize={14} href={state.parent}>{state.parent}</EnsLabel>
           </span>
+          {state.ensLive ? <span className="desk__chip desk__chip--live">ENS Sepolia</span> : null}
           <span className="desk__chip">x402 · Launa</span>
           <span className={`desk__chip${state.treasuryDry ? ' is-dry' : ''}`}>Treasury {state.treasuryDry ? 'dry' : 'live'}</span>
-          <span className={`desk__chip${state.ens?.ensLive ? ' is-live' : ' is-dry'}`}>
-            ENS {state.ens?.ensLive ? 'Sepolia live' : 'off-chain fleet'}
-          </span>
-          <button type="button" className="desk__chip desk__chip--btn" disabled={busy} onClick={createSubnames}>
+          <button type="button" className="desk__chip desk__chip--btn" disabled={busy} onClick={() => void createSubnames()}>
             Create desk subnames
           </button>
           {state.ens?.canPublish ? (
-            <button type="button" className="desk__chip desk__chip--btn" disabled={busy} onClick={publishEns}>
+            <button type="button" className="desk__chip desk__chip--btn" disabled={busy} onClick={() => void publishEns()}>
               Publish agents to Sepolia
             </button>
           ) : null}
@@ -268,8 +283,8 @@ export function DeskView() {
           <a href="https://docs.ens.domains/" target="_blank" rel="noreferrer">ENS docs</a>
         </p>
       ) : null}
-      {publishNote ? <p className="desk__hint" role="status">{publishNote}</p> : null}
       {error && <p className="desk__error">{error}</p>}
+      {publishNote && <p className="desk__note" role="status">{publishNote}</p>}
       <section className="desk__stage" id="desk-3d-office">
         {office ? (
         <Suspense fallback={<p className="desk__bar p">Loading the 3D office…</p>}>
@@ -291,11 +306,15 @@ export function DeskView() {
                 <AgentRoleIcon role={a.role} size={44} title={a.displayName ?? a.role} />
               </span>
               <strong>{a.displayName ?? a.name}</strong>
-              <EnsNameLink name={a.name} className="desk__ens-line" markSize={13} onClick={(e) => e.stopPropagation()} />
+              <span className="desk__ens-line">
+                <EnsNameLink name={a.name} markSize={13} className="desk__ens-link" onClick={(e) => e.stopPropagation()} />
+                {a.onSepolia ? <span className="desk__badge">on Sepolia</span> : null}
+              </span>
               <span>{a.description}</span>
               <span>{a.pose.line}</span>
-              <code>{a.hederaAccount}</code>
+              <HederaAccountLink account={a.hederaAccount} />
               <code>{a.hcs14}</code>
+              <ServiceEndpointLinks mcpUrl={a.mcpUrl} a2aUrl={a.a2aUrl} x402Url={a.x402Url} endpoint={a.endpoint} />
             </button>
           ))}
         </section>
@@ -314,7 +333,9 @@ export function DeskView() {
               <li key={b.id}>
                 <strong>{b.name}</strong> {b.label && `· ${b.label}`}
                 {b.ensName ? (
-                  <EnsNameLink name={b.ensName} className="desk__ens-line" markSize={14} />
+                  <span className="desk__ens-line">
+                    <EnsNameLink name={b.ensName} markSize={14} className="desk__ens-link" />
+                  </span>
                 ) : (
                   <span className="desk__ens-line desk__ens-line--muted">
                     <EnsMark size={14} title="ENS" />
@@ -322,7 +343,8 @@ export function DeskView() {
                   </span>
                 )}
                 {b.deskRole ? <span>Desk: {b.deskRole}</span> : null}
-                <code>{b.hederaAccount || 'No Hedera account'}</code>
+                {b.hederaAccount ? <HederaAccountLink account={b.hederaAccount} /> : <span>No Hedera account</span>}
+                <ServiceEndpointLinks mcpUrl={b.mcpUrl} a2aUrl={b.a2aUrl} x402Url={b.x402Url} endpoint={b.endpoint} />
               </li>
             ))}
           </ul>
@@ -344,21 +366,18 @@ export function DeskView() {
           <button type="button" disabled={busy || !resolved} onClick={() => void hire()}>Pay the brief</button>
         </form>
         {resolved && (
-          <dl>
+          <dl className="desk__resolve">
             <div>
               <dt>Name</dt>
               <dd>
-                <a href={ensSepoliaUrl(resolved.name)} target="_blank" rel="noopener noreferrer" className="ens-name-link">
-                  {resolved.name}
-                </a>
-                {' '}
-                <span className="desk__resolve-source">({resolved.source})</span>
+                <EnsNameLink name={resolved.name} markSize={14} />
+                <span className="desk__resolve-source"> ({resolved.source === 'sepolia' ? 'Sepolia' : resolved.source})</span>
               </dd>
             </div>
-            <div><dt>Payee</dt><dd>{resolved.payTo}</dd></div>
+            <div><dt>Payee</dt><dd><HederaAccountLink account={resolved.payTo} /></dd></div>
             <div><dt>Asset</dt><dd>{resolved.asset}</dd></div>
-            <div><dt>Endpoint</dt><dd>{resolved.endpoint}</dd></div>
-            <div><dt>Source</dt><dd>{resolved.source}</dd></div>
+            <div><dt>Endpoint</dt><dd><a className="identity-link identity-link--mono" href={absoluteServiceUrl(resolved.endpoint)} target="_blank" rel="noopener noreferrer">{resolved.endpoint}</a></dd></div>
+            <div><dt>Source</dt><dd>{resolved.source === 'sepolia' ? 'Sepolia ENS' : 'Fleet (until published)'}</dd></div>
           </dl>
         )}
         {hired && <p>{hired}</p>}

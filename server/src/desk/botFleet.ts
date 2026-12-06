@@ -122,14 +122,16 @@ export function patchBotIdentity(
     ).get(row.user_id, deskRole, botId) as { id: string } | undefined;
     if (clash) throw new Error(`Another bot already has the ${deskRole} desk role`);
   }
-  if (ensSubname) {
+  let finalEns = ensSubname;
+  if (!finalEns && deskRole && ROLES.includes(deskRole as Role)) finalEns = normalizeSubname(deskRole);
+  if (finalEns) {
     const clashEns = db.prepare(
       `SELECT id FROM bots WHERE lower(ens_subname)=? AND id<>? LIMIT 1`,
-    ).get(ensSubname, botId) as { id: string } | undefined;
-    if (clashEns) throw new Error(`ENS subname ${ensSubname} is already taken`);
+    ).get(finalEns, botId) as { id: string } | undefined;
+    if (clashEns) throw new Error(`ENS subname ${finalEns} is already taken`);
   }
   db.prepare('UPDATE bots SET ens_subname=?, hedera_account=?, desk_role=?, description=COALESCE(?, description), updated_at=? WHERE id=?').run(
-    ensSubname,
+    finalEns,
     hederaAccount,
     deskRole,
     patch.description ?? null,
@@ -144,4 +146,42 @@ export function patchBotIdentity(
 
 export function consentOkForRecord(record: AgentRecord): boolean {
   return record.accounts.every((a) => consentValid(record.role, a.id, a.consent, record.botId));
+}
+
+/** Desk pipeline bots should use role as subname under ENS_PARENT when none was set yet. */
+export function ensureEnsSubnamesForUser(userId: string) {
+  const rows = db.prepare(
+    `SELECT id, desk_role, ens_subname FROM bots WHERE user_id=? AND COALESCE(desk_role,'')<>'' AND COALESCE(hidden,0)=0`,
+  ).all(userId) as { id: string; desk_role: string; ens_subname: string }[];
+  const ts = Date.now();
+  for (const r of rows) {
+    if (r.ens_subname?.trim()) continue;
+    if (!ROLES.includes(r.desk_role as Role)) continue;
+    const sub = normalizeSubname(r.desk_role);
+    const clash = db.prepare(`SELECT id FROM bots WHERE lower(ens_subname)=? AND id<>? LIMIT 1`).get(sub, r.id) as { id: string } | undefined;
+    if (clash) continue;
+    db.prepare('UPDATE bots SET ens_subname=?, updated_at=? WHERE id=?').run(sub, ts, r.id);
+  }
+}
+
+export function identityFieldsFromRow(r: any) {
+  const rec = buildRecordFromBot(r);
+  if (!rec) {
+    return {
+      mcpUrl: '',
+      a2aUrl: '',
+      x402Url: '',
+      payAsset: '',
+      payChain: '',
+      endpoint: '',
+    };
+  }
+  return {
+    mcpUrl: rec.mcpUrl,
+    a2aUrl: rec.a2aUrl,
+    x402Url: rec.x402Url,
+    payAsset: rec.asset,
+    payChain: rec.chain,
+    endpoint: rec.endpoint,
+  };
 }

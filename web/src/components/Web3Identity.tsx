@@ -2,6 +2,7 @@ import type { Bot } from '@shared/types';
 import { useConfigUI } from '../configStore';
 import { Glyph } from './config/glyphs';
 import { EnsMark, EnsNameLink } from './EnsMark';
+import { HederaAccountLink, ServiceEndpointLinks } from './IdentityLinkRow';
 
 export function hasWeb3Identity(bot: Bot) {
   return !!(bot.ensName || bot.hederaAccount || bot.deskRole || bot.evmAddress);
@@ -28,12 +29,18 @@ export function Web3IdentityCard({ bot, compact }: { bot: Bot; compact?: boolean
           <EnsNameLink name={bot.ensName} markSize={22} className="web3-card__ens-link" />
         </p>
       ) : null}
+      <ServiceEndpointLinks mcpUrl={bot.mcpUrl} a2aUrl={bot.a2aUrl} x402Url={bot.x402Url} endpoint={bot.endpoint} />
       <dl className="web3-card__grid">
         {bot.deskRole ? (
           <Web3Row dt="Desk role" dd={bot.deskRole} />
         ) : null}
         {bot.hederaAccount ? (
-          <Web3Row dt="Hedera" dd={bot.hederaAccount} mono />
+          <div>
+            <dt>Hedera</dt>
+            <dd>
+              <HederaAccountLink account={bot.hederaAccount} />
+            </dd>
+          </div>
         ) : null}
         {bot.evmAddress ? (
           <Web3Row dt="EVM" dd={bot.evmAddress} mono />

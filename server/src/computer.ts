@@ -316,6 +316,22 @@ export async function releaseScreen(botId: string): Promise<void> {
   hub.emit(mine.user_id, { type: 'computer', state: computerState(mine.user_id) });
 }
 
+/** Open HTTPS URLs in this bot's Chrome on its screen (for DeFi UIs plugins do not cover). */
+export async function openBrowserUrls(userId: string, botId: string, urls: string[]): Promise<string[]> {
+  if (!env.orgoComputerId && !env.localBox) return [];
+  const s = await readyScreen(userId, botId);
+  const profile = `${profilesRoot()}/${botId}`;
+  const opened: string[] = [];
+  for (const raw of urls) {
+    const url = raw.trim();
+    if (!/^https:\/\//i.test(url)) continue;
+    const cmd = `(command -v google-chrome-stable || command -v google-chrome || command -v chromium) | head -1 | xargs -I{} {} --user-data-dir=${box.quote(profile)} --new-tab ${box.quote(url)} >/dev/null 2>&1 &`;
+    await box.bash(cmd, 12, s.screenId, s.computerId);
+    opened.push(url);
+  }
+  return opened;
+}
+
 /** A deleted bot leaves nothing behind on the computer: its browser profile and its Library folder go. */
 export async function forgetBotFiles(botId: string): Promise<void> {
   if (!/^bot_[\w-]+$/.test(botId)) return;

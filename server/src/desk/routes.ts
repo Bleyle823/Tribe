@@ -3,7 +3,8 @@ import { desk } from './config.js';
 import { decide, type Scenario } from './decide.js';
 import { ensChainStatus } from '../ens/config.js';
 import { createDeskSubnames, subnameOnChainStatus, DESK_SUBNAME_LABELS } from '../ens/subnames.js';
-import { editRecord, publishToSepolia, resolveName, recordOf, teamAgents } from './fleet.js';
+import { agentRecordJson, deskPipelineResolved, editRecord, publishToSepolia, resolveName, recordOf } from './fleet.js';
+import { ensureEnsSubnamesForUser } from './botFleet.js';
 import { recordForBotId } from './botFleet.js';
 import { buy, challenge } from './x402.js';
 import { listDecisions, listReceipts, poses } from './store.js';
@@ -31,10 +32,12 @@ deskApi.post('/ens/subnames', async (c) => c.json(await createDeskSubnames()));
 
 deskApi.get('/state', async (c) => {
   const user = c.get('user');
-  const team = teamAgents(user.id);
+  ensureEnsSubnamesForUser(user.id);
   const poseMap = poses();
+  const pipeline = await deskPipelineResolved(user.id);
   return c.json({
     dry: desk.dry,
+    ensLive: desk.ensLive,
     parent: desk.parent,
     ens: await ensChainStatus(),
     bots: listBots(user.id).map((b) => ({
@@ -48,17 +51,13 @@ deskApi.get('/state', async (c) => {
       hcs14: b.hcs14,
       avatarShape: b.avatarShape,
       avatarColor: b.avatarColor,
+      mcpUrl: b.mcpUrl,
+      a2aUrl: b.a2aUrl,
+      x402Url: b.x402Url,
+      payAsset: b.payAsset,
+      endpoint: b.endpoint,
     })),
-    agents: team.map((n) => ({
-      botId: n.botId,
-      role: n.role,
-      displayName: n.displayName ?? n.role,
-      name: n.name,
-      description: n.description,
-      hederaAccount: n.hederaAccount,
-      hcs14: n.hcs14,
-      pose: poseMap[n.role] ?? { pose: 'idle', line: 'idle' },
-    })),
+    agents: pipeline.map((n) => agentRecordJson(n, poseMap[n.role])),
     decisions: listDecisions(),
     receipts: listReceipts(),
     treasury: listTreasury(user.id),
@@ -92,8 +91,23 @@ deskApi.post('/fleet/:role', async (c) => {
   }
 });
 
-deskApi.post('/publish', async (c) => c.json(await publishToSepolia(c.get('user').id)));
-deskApi.post('/ens/publish', async (c) => c.json(await publishToSepolia(c.get('user').id)));
+deskApi.post('/publish', async (c) => {
+  const user = c.get('user');
+  ensureEnsSubnamesForUser(user.id);
+  return c.json(await publishToSepolia(user.id));
+});
+
+deskApi.post('/ens/publish', async (c) => {
+  const user = c.get('user');
+  ensureEnsSubnamesForUser(user.id);
+  return c.json(await publishToSepolia(user.id));
+});
+
+deskApi.post('/sync-ens', async (c) => {
+  const user = c.get('user');
+  ensureEnsSubnamesForUser(user.id);
+  return c.json({ ok: true, bots: listBots(user.id).map((b) => ({ id: b.id, ensName: b.ensName, deskRole: b.deskRole })) });
+});
 
 deskApi.post('/hire', async (c) => {
   const user = c.get('user');
@@ -118,7 +132,16 @@ deskApi.post('/hire', async (c) => {
       brief: 'HBAR holds the strike into the close. The rule reads that as YES.',
     }),
   });
-  return c.json({ resolved: { name: resolved.name, payTo: resolved.hederaAccount, asset: resolved.asset, endpoint: resolved.x402Url, source: resolved.source }, brief });
+  return c.json({
+    resolved: {
+      name: resolved.name,
+      payTo: resolved.hederaAccount,
+      asset: resolved.asset,
+      endpoint: resolved.x402Url,
+      source: resolved.source,
+    },
+    brief,
+  });
 });
 
 deskApi.get('/a2a/bot/:botId', (c) => {

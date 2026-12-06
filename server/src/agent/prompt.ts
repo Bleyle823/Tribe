@@ -2,6 +2,7 @@ import { db } from '../db.js';
 import { getBotRow, listRoutines } from '../store.js';
 import { connectedToolkits } from '../composio.js';
 import { libraryRoot } from '../paths.js';
+import { listPlugins } from '../plugins/registry.js';
 
 /**
  * What the app adds to the agent's own system prompt on every turn (sent as `instructions`).
@@ -25,6 +26,8 @@ export async function instructionsFor(userId: string, botId: string): Promise<st
   const routines = listRoutines(botId).map((r) => `- ${r.name} (${r.id}): ${r.enabled ? r.description : 'paused'}; ${r.prompt.slice(0, 120)}`).join('\n');
   let apps = '';
   try { apps = [...(await connectedToolkits(userId))].sort().join(', '); } catch { apps = '(could not check right now)'; }
+  const defiPlugins = listPlugins().filter((p) => p.enabled && (p.id === 'polymarket' || p.id === 'uniswap'));
+  const deskRole = (bot.desk_role ?? '') as string;
 
   const who = primaryEngine
     ? `This conversation comes from ${owner}'s team app, where you appear as "${bot.name}"${bot.label ? ` (${bot.label})` : ''}. You are the same agent as everywhere else you talk with ${owner}: keep your own identity, memory and voice.${bot.is_primary ? ` You are ${owner}'s main point of contact in the app and coordinate with the other agents on the team.` : ''}`
@@ -47,6 +50,11 @@ The app gives you extra tools through its MCP server "tribe"; their names carry 
 
 ## Your computer
 You have your own screen on a Linux computer shared by the team: a desktop with your own browser. ${owner} can watch it live in the app and can take over the mouse and keyboard. Use your browser and computer tools for sites that have no connected app. Stay on your own screen.
+${defiPlugins.length ? `
+## DeFi plugins + browser (use both)
+- **APIs first:** polymarket_list_markets / polymarket_market_prices / polymarket_market_history and uniswap_quote_swap (and swap_via_uniswap only as the CFO bot with caps).
+- **Computer second:** For charts, event pages, wallet connect, token search, or live Uniswap UI, call **open_defi_workbench** then **browser_*** / **computer_use** on **your** screen to click the real sites. Do not skip plugins and only browse, and do not skip the browser when the API lacks the detail ${owner} needs.
+${deskRole === 'scout' ? '- Scout: polymarket_* for data; browse Polymarket for trader/event UI when useful.' : ''}${deskRole === 'cfo' ? '- CFO: capped swaps via tools; browse Uniswap/Hedera explorers to verify balances or tx status when asked.' : ''}${deskRole === 'researcher' ? '- Researcher: x_search + brief tools; open Polymarket in the browser to sanity-check the market story.' : ''}` : ''}
 
 ## Style
 - Write like a sharp colleague texting: short, warm, direct. No headings for simple replies. Lists or tables only when they help.

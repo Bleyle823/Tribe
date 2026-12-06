@@ -42,11 +42,15 @@ export async function integrationsForBot(userId: string, botId: string): Promise
   for (const p of listPlugins()) {
     if (!p.enabled) continue;
     const badge = p.id === 'uniswap' && !isCfoBot(botId) ? 'Quote' : undefined;
+    const browse =
+      p.id === 'polymarket' || p.id === 'uniswap'
+        ? ' · APIs + browser on agent computer (open_defi_workbench)'
+        : '';
     out.push({
       id: p.id,
       name: p.name,
       kind: 'plugin',
-      description: p.description,
+      description: `${p.description}${browse}`,
       logo: `/plugins/${p.id}.svg`,
       badge,
       track: p.track,

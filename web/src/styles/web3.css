@@ -107,7 +107,31 @@ a.chat__web3-pill.ens-name-link {
   border: none;
   font: inherit;
   cursor: pointer;
+  text-decoration: none;
 }
+.identity-link {
+  color: #8ab4ff;
+  text-decoration: none;
+  word-break: break-all;
+}
+.identity-link:hover { text-decoration: underline; }
+.identity-link--inline { font-weight: 600; }
+.identity-link--mono { font-family: ui-monospace, monospace; font-size: 11px; }
+.identity-service-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+}
+.identity-service-list li {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 6px;
+  align-items: baseline;
+}
+.identity-service-list span { color: var(--color-ink-secondary); }
 .chat__web3-pill {
   display: inline-flex;
   align-items: center;

@@ -1,5 +1,5 @@
 import type { AnchorHTMLAttributes, ReactNode } from 'react';
-import { ensSepoliaUrl } from '../lib/ensExplorer';
+import { ensExplorerNameUrl } from '../lib/identityLinks';
 
 /** Official ENS mark (blue). Source: ens-mark-Blue.svg */
 
@@ -50,7 +50,7 @@ export function EnsLabel({
     return (
       <a
         className={`ens-label ens-label--link${className ? ` ${className}` : ''}`}
-        href={ensSepoliaUrl(href)}
+        href={ensExplorerNameUrl(href)}
         target="_blank"
         rel="noopener noreferrer"
         title={`View ${href} on Sepolia`}
@@ -62,7 +62,7 @@ export function EnsLabel({
   return <span className={`ens-label${className ? ` ${className}` : ''}`}>{inner}</span>;
 }
 
-/** Clickable ENS name with mark (opens sepolia.app). */
+/** Clickable ENS name with mark (opens Sepolia ENS explorer). */
 export function EnsNameLink({
   name,
   className,
@@ -76,10 +76,10 @@ export function EnsNameLink({
   return (
     <a
       className={`ens-name-link${className ? ` ${className}` : ''}`}
-      href={ensSepoliaUrl(name)}
+      href={ensExplorerNameUrl(name)}
       target="_blank"
       rel="noopener noreferrer"
-      title={name}
+      title={`View ${name} on ENS`}
       {...rest}
     >
       <EnsMark size={markSize} title="ENS" />

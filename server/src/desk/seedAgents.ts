@@ -3,7 +3,7 @@ import { createBot } from '../createBot.js';
 import { compatEnv, env } from '../env.js';
 import { ROLES, type Role } from './config.js';
 import { accountFor } from './identity.js';
-import { botByDeskRole } from './botFleet.js';
+import { botByDeskRole, ensureEnsSubnamesForUser } from './botFleet.js';
 
 const BLURB: Record<Role, string> = {
   researcher: 'Buys a headline and says which side it supports.',
@@ -25,7 +25,7 @@ const META: Record<Role, { name: string; label: string; avatarShape: string; ava
     avatarColor: 'yellow',
     ensSubname: 'researcher',
     instructions:
-      'You are the desk researcher. Use run_news_trader_brief and related tools to buy headlines and state which side of the market they support. Stay concise; the scout and CFO depend on your brief.',
+      'You are the desk researcher. Use run_news_trader_brief, x_search, and desk tools for headlines and thesis. Use polymarket_* plugins for prices when helpful. When you need the full event UI or charts, call open_defi_workbench and use browser/computer tools on your own screen. Stay concise; scout and CFO depend on your brief.',
   },
   scout: {
     name: 'Scout',
@@ -34,7 +34,7 @@ const META: Record<Role, { name: string; label: string; avatarShape: string; ava
     avatarColor: 'cyan',
     ensSubname: 'scout',
     instructions:
-      'You are the desk scout. Read Polymarket and trader positioning on the pinned market (polymarket_* tools). Summarize what smart money is doing without trading unless asked.',
+      'You are the desk scout. Use polymarket_* plugin tools and get_prediction_context for leaderboard and prices. Open open_defi_workbench and browse Polymarket on your computer for trader/event details the API does not return. Summarize smart money; do not trade unless asked.',
   },
   cfo: {
     name: 'CFO',
@@ -43,7 +43,7 @@ const META: Record<Role, { name: string; label: string; avatarShape: string; ava
     avatarColor: 'violet',
     ensSubname: 'cfo',
     instructions:
-      'You are the desk CFO. Stake on Hedera only when the researcher brief and scout read align. Respect stake caps; schedule larger stakes for the owner.',
+      'You are the desk CFO. Run desk decisions and capped swaps (Hedera, swap_via_uniswap / uniswap_quote_swap). Use plugins for quotes and execution; use open_defi_workbench + browser tools to verify Uniswap UI, wallets, or explorers when needed. Stake only when brief and scout align; respect caps.',
   },
 };
 
@@ -79,6 +79,7 @@ export function ensureDeskAgentsForUser(userId: string): void {
       break;
     }
   }
+  ensureEnsSubnamesForUser(userId);
 }
 
 /** Backfill default desk agents for every account (safe on restart). */

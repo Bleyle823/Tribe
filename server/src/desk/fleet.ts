@@ -124,11 +124,80 @@ export async function resolveName(name: string, userId?: string): Promise<Resolv
   return { ...record, source: chain ? 'sepolia' : 'fleet', consentOk };
 }
 
-export function teamAgents(userId: string) {
-  const tied = botsWithIdentity(userId);
-  if (tied.length) return tied.map((t) => t.record);
+/** The three desk pipeline agents (researcher, scout, CFO), always bot-backed when seeded. */
+export function deskPipeline(userId: string): AgentRecord[] {
   ensureFleet();
-  return fleet();
+  return ROLES.map((role) => botByDeskRole(userId, role) ?? loadFleet<AgentRecord>(role)!);
+}
+
+export function teamAgents(userId: string) {
+  return deskPipeline(userId);
+}
+
+/** Unique ENS names to publish for this user's fleet subtree. */
+export function recordsToPublish(userId: string): AgentRecord[] {
+  const seen = new Set<string>();
+  const out: AgentRecord[] = [];
+  const add = (rec: AgentRecord) => {
+    const k = rec.name.toLowerCase();
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    out.push(rec);
+  };
+  for (const rec of deskPipeline(userId)) add(rec);
+  for (const { record } of botsWithIdentity(userId)) add(record);
+  return out;
+}
+
+function textRecordPairs(rec: AgentRecord): [string, string][] {
+  return [
+    ['description', rec.description],
+    ['endpoint', rec.endpoint],
+    ['hedera-account', rec.hederaAccount],
+    ['agent-id', rec.hcs14],
+    ['x402-url', rec.x402Url],
+    ['a2a', rec.a2aUrl],
+    ['mcp', rec.mcpUrl],
+    ['pay-asset', rec.asset],
+    ['pay-chain', rec.chain],
+    ['hcs-topic', rec.hcsTopic],
+    ['accounts', JSON.stringify(rec.accounts)],
+    ['eac', JSON.stringify(rec.eac)],
+  ];
+}
+
+async function enrichWithSepolia(records: AgentRecord[]): Promise<AgentRecord[]> {
+  if (!desk.ensLive) return records;
+  return Promise.all(
+    records.map(async (rec) => {
+      const chain = await readAgentTexts(rec.name);
+      return chain ? { ...rec, ...chain, onSepolia: true } : rec;
+    }),
+  );
+}
+
+export async function deskPipelineResolved(userId: string) {
+  return enrichWithSepolia(deskPipeline(userId));
+}
+
+export function agentRecordJson(rec: AgentRecord, pose?: { pose: string; line: string }) {
+  return {
+    botId: rec.botId,
+    role: rec.role,
+    displayName: rec.displayName ?? rec.role,
+    name: rec.name,
+    description: rec.description,
+    hederaAccount: rec.hederaAccount,
+    hcs14: rec.hcs14,
+    endpoint: rec.endpoint,
+    x402Url: rec.x402Url,
+    a2aUrl: rec.a2aUrl,
+    mcpUrl: rec.mcpUrl,
+    asset: rec.asset,
+    chain: rec.chain,
+    onSepolia: rec.onSepolia,
+    pose: pose ?? { pose: 'idle', line: 'idle' },
+  };
 }
 
 export { fullEnsName, normalizeSubname, buildRecordFromBot, patchBotIdentity } from './botFleet.js';
@@ -136,7 +205,7 @@ export { fullEnsName, normalizeSubname, buildRecordFromBot, patchBotIdentity } f
 /**
  * Write agent text records to Sepolia for the desk fleet and every bot on this account with an ENS name.
  */
-export async function publishToSepolia(userId?: string): Promise<{ published: boolean; reason: string; txs?: number }> {
+export async function publishToSepolia(userId?: string): Promise<{ published: boolean; reason: string; txs?: number; names: string[] }> {
   const records: AgentRecord[] = [];
   const seen = new Set<string>();
   const add = (r: AgentRecord) => {
@@ -151,5 +220,10 @@ export async function publishToSepolia(userId?: string): Promise<{ published: bo
     for (const role of ROLES) add(recordOf(role));
   }
   const result = await publishRecords(records);
-  return { published: result.published, reason: result.reason, txs: result.txs };
+  return {
+    published: result.published,
+    reason: result.reason,
+    txs: result.txs,
+    names: records.map((r) => r.name),
+  };
 }
