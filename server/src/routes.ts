@@ -96,7 +96,7 @@ api.get('/auth/me', (c) => {
     user,
     devLogin: canDevLogin(c),
     googleLogin: composioReady,
-    openEmailSignIn: env.openSignIn,
+    openEmailSignIn: env.openSignIn && !env.cursorHosted,
   });
 });
 
@@ -188,9 +188,9 @@ api.get('/auth/google/callback', async (c) => {
   }
 });
 
-/** Open public demo sign-in (explicit TRIBE_OPEN_SIGNIN); not the dev-login bypass. */
+/** Open email registration (local / non-hosted only). Hosted apps must use Google OAuth. */
 api.post('/auth/join', async (c) => {
-  if (!env.openSignIn) return c.json({ error: 'disabled' }, 403);
+  if (!env.openSignIn || env.cursorHosted) return c.json({ error: 'disabled' }, 403);
   if (!isSameOriginRequest(c.req.header('origin'), c.req.header('sec-fetch-site'))) {
     return c.json({ error: 'forbidden' }, 403);
   }

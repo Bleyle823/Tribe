@@ -33,8 +33,9 @@ After publish, copy the live URL into `APP_URL` and `SERVER_URL`, then republish
 
 ## Sign-in on the public link
 
-- **Dev email login** works on `*.apps.grok.bot` when `DEV_LOGIN=1` (set in `cursor-app.json`).
-- **Google (Composio)** needs `ALLOWED_EMAILS` and correct `SERVER_URL` for callbacks.
+- **Google (Composio)** with `TRIBE_OPEN_SIGNIN=1` allows any verified Google account.
+- **Email join** is disabled on Cursor hosted runtimes (no account takeover by email guessing).
+- Set `ALLOWED_EMAILS` to restrict Google sign-in instead of open sign-in.
 
 ## Limits on hosted runtimes
 
