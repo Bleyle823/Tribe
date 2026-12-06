@@ -5,7 +5,7 @@ import { db, now } from './db.js';
 import { env } from './env.js';
 import { newId } from './lib/ids.js';
 import { hub } from './lib/hub.js';
-import { canDevLogin, createSession, destroySession, isLocalRequest, isOwnerKey, peerAddress, rateLimit, requireUser, sessionTokenFromRequest, userFromCookieHeader, userFromRequest, userFromToken, type AuthVars } from './lib/auth.js';
+import { canDevLogin, createSession, destroySession, isLocalRequest, isOwnerKey, isSameOriginRequest, peerAddress, rateLimit, requireUser, sessionTokenFromRequest, userFromCookieHeader, userFromRequest, userFromToken, type AuthVars } from './lib/auth.js';
 import { allLive, appendRow, clearConversation, emitBot, getBot, getBotRow, getRow, listBots, listRoutines, listRows, listTasks, toRoutine, updateRow } from './store.js';
 import { enqueue, interrupt, resolveApproval } from './agent/loop.js';
 import { computerState, ensureComputer, forgetBotFiles, readyScreen, refreshComputer, releaseScreen, suspendComputer } from './computer.js';
@@ -39,6 +39,7 @@ export function jsonForScript(value: unknown): string {
  */
 function maySignIn(email: string, owner: boolean): boolean {
   if (owner) return true;
+  if (env.openSignIn) return email.includes('@');
   if (env.allowedEmails.length) return env.allowedEmails.includes(email.toLowerCase());
   return env.localOnly;
 }
@@ -91,7 +92,12 @@ function findOrCreateUser(email: string, name?: string, opts: { owner?: boolean 
 
 api.get('/auth/me', (c) => {
   const user = userFromRequest(c);
-  return c.json({ user, devLogin: canDevLogin(c), googleLogin: composioReady });
+  return c.json({
+    user,
+    devLogin: canDevLogin(c),
+    googleLogin: composioReady,
+    openEmailSignIn: env.openSignIn,
+  });
 });
 
 /** Public ENS agent lookup for demos (resolves Sepolia text records; no auth). */
@@ -123,6 +129,7 @@ const LOGIN_ATTEMPT_TTL_MS = 15 * 60_000;
 const TEN_MINUTES = 10 * 60_000;
 const googleStarts = rateLimit(10, TEN_MINUTES);
 const devSignIns = rateLimit(10, TEN_MINUTES);
+const openJoinSignIns = rateLimit(15, TEN_MINUTES);
 const ownerFailures = rateLimit(5, TEN_MINUTES);
 const linkFailures = rateLimit(5, TEN_MINUTES);
 const tooMany = (c: Context, limit: ReturnType<typeof rateLimit>, peer: string) => {
@@ -178,6 +185,26 @@ api.get('/auth/google/callback', async (c) => {
   } catch (e: any) {
     if (!(e instanceof UserError)) console.error('[auth] google callback', e);
     return c.redirect(`${env.appUrl}/?login=failed`);
+  }
+});
+
+/** Open public demo sign-in (explicit TRIBE_OPEN_SIGNIN); not the dev-login bypass. */
+api.post('/auth/join', async (c) => {
+  if (!env.openSignIn) return c.json({ error: 'disabled' }, 403);
+  if (!isSameOriginRequest(c.req.header('origin'), c.req.header('sec-fetch-site'))) {
+    return c.json({ error: 'forbidden' }, 403);
+  }
+  const peer = peerAddress(c);
+  if (openJoinSignIns.full(peer)) return tooMany(c, openJoinSignIns, peer);
+  openJoinSignIns.count(peer);
+  const { email, name } = await c.req.json<{ email: string; name?: string }>();
+  if (!email?.includes('@')) return c.json({ error: 'email required' }, 400);
+  try {
+    const { id } = findOrCreateUser(email, name);
+    const sessionToken = createSession(c, id);
+    return c.json({ ok: true, sessionToken });
+  } catch (e: any) {
+    return c.json({ error: e instanceof UserError ? e.message : 'could not sign in' }, 403);
   }
 });
 

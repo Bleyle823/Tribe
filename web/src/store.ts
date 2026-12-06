@@ -11,6 +11,7 @@ interface State {
   user: User | null;
   devLogin: boolean;
   googleLogin: boolean;
+  openEmailSignIn: boolean;
   authChecked: boolean;
 
   bots: Bot[];
@@ -52,6 +53,7 @@ export const useStore = create<State>((set, get) => ({
   user: null,
   devLogin: false,
   googleLogin: false,
+  openEmailSignIn: false,
   authChecked: false,
   bots: [],
   live: {},
@@ -70,7 +72,7 @@ export const useStore = create<State>((set, get) => ({
 
   async checkAuth() {
     try {
-      const { user, devLogin, googleLogin } = await api.me();
+      const { user, devLogin, googleLogin, openEmailSignIn } = await api.me();
       const { getSessionToken, setSessionToken } = await import('./lib/sessionAuth');
       if (user && !getSessionToken()) {
         try {
@@ -80,7 +82,7 @@ export const useStore = create<State>((set, get) => ({
           /* cookie-only session may still work for fetch; screen socket needs the token in preview */
         }
       }
-      set({ user, devLogin, googleLogin, authChecked: true });
+      set({ user, devLogin, googleLogin, openEmailSignIn: !!openEmailSignIn, authChecked: true });
       if (user) void get().loadBots().catch(console.error);
     } catch {
       set({ user: null, authChecked: true });

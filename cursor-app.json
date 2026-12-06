@@ -1,13 +1,11 @@
 {
   "env": {
     "TRIBE_HOSTED": "1",
+    "TRIBE_OPEN_SIGNIN": "1",
     "HOST": "0.0.0.0",
     "PORT": "8787",
     "APP_URL": "https://tribe-desk.apps.grok.bot",
     "SERVER_URL": "https://tribe-desk.apps.grok.bot",
-    "DEV_LOGIN": "1",
-    "ALLOWED_EMAILS": "bleyleosewe19@gmail.com",
-    "OWNER_EMAIL": "bleyleosewe19@gmail.com",
     "HERMES_URL": "http://127.0.0.1:8642",
     "ENGINE_PORT_BASE": "8650",
     "PRIMARY_BOT_NAME": "Doug",

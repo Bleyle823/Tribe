@@ -19,7 +19,7 @@ function sessionCookieSecure(c: Context): boolean {
   // HTTPS previews (e.g. Cursor) still hit the API over loopback via Vite; browsers drop non-Secure cookies on https:// pages.
   if (c.req.header('x-tribe-https') === '1') return true;
   const host = (c.req.header('host') ?? '').toLowerCase();
-  return host.includes('.cursorvm.com') || host.includes('.cursor.com') || host.includes('.cvm.dev');
+  return host.includes('.cursorvm.com') || host.includes('.cursor.com') || host.includes('.cvm.dev') || host.includes('.grok.bot');
 }
 
 /** `owner`: the session was made with the owner key (or a sign-in link made with it), see userFromToken. */
@@ -95,7 +95,7 @@ export function userFromToken(t: string | undefined): User | null {
     .prepare('SELECT u.*, s.owner AS session_owner FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at>?')
     .get(t, now()) as any;
   if (!r) return null;
-  if (!env.localOnly && !r.session_owner && !env.allowedEmails.includes(String(r.email).toLowerCase())) return null;
+  if (!env.localOnly && !r.session_owner && !env.openSignIn && !env.allowedEmails.includes(String(r.email).toLowerCase())) return null;
   return { id: r.id, email: r.email, name: r.name, avatarUrl: r.avatar_url };
 }
 
@@ -250,6 +250,8 @@ export function isLocalRequest(c: Context): boolean {
  */
 export function canDevLogin(c: Context): boolean {
   if (process.env.DEV_LOGIN !== '1') return false;
+  // Public APP_URL: env.devLogin is false — dev route stays off even when DEV_LOGIN=1 in config.
+  if (!env.devLogin) return false;
   if (isLocalRequest(c)) return true;
   if (isTrustedPreviewHost(c.req.header('host'))) return true;
   return isSameOriginRequest(c.req.header('origin'), c.req.header('sec-fetch-site'));

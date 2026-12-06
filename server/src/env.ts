@@ -184,6 +184,8 @@ export const env = {
    * the list stops working (see routes.ts maySignIn, lib/auth.ts userFromToken).
    */
   allowedEmails: (process.env.ALLOWED_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+  /** Public demo: any email may sign in (Google or open email join). */
+  openSignIn: process.env.TRIBE_OPEN_SIGNIN === '1',
   /**
    * The account of whoever runs the computer. Only its bots may be bound to the agent that already
    * lives there (the primary engine: that agent's memory, its messaging, the main screen). Unset =
@@ -209,8 +211,8 @@ if (process.env.DEV_LOGIN === '1' && !env.devLogin && !env.cursorHosted) {
 if (env.cursorHosted) {
   console.log(`[env] Cursor hosted mode appUrl=${env.appUrl} mcpBaseUrl=${env.mcpBaseUrl}`);
 }
-if (!env.localOnly && !env.allowedEmails.length) {
-  console.warn('[env] ALLOWED_EMAILS is empty and APP_URL is public: nobody can sign in with Google, and only sign-ins made with scripts/sign-in-link.sh keep working. Set ALLOWED_EMAILS to let people in.');
+if (!env.localOnly && !env.allowedEmails.length && !env.openSignIn) {
+  console.warn('[env] ALLOWED_EMAILS is empty and APP_URL is public: nobody can sign in unless TRIBE_OPEN_SIGNIN=1. Set ALLOWED_EMAILS or open sign-in to let people in.');
 }
 export function voiceCallUsesRunway(): boolean {
   if (env.voiceCallProvider === 'xai') return false;

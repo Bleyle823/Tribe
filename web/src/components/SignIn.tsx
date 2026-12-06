@@ -6,7 +6,9 @@ import { TrafficLights } from './TrafficLights';
 
 export function SignIn() {
   const devLogin = useStore((s) => s.devLogin);
+  const openEmailSignIn = useStore((s) => s.openEmailSignIn);
   const googleLogin = useStore((s) => s.googleLogin);
+  const emailSignIn = devLogin || openEmailSignIn;
   const checkAuth = useStore((s) => s.checkAuth);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -22,7 +24,8 @@ export function SignIn() {
     if (!email.includes('@')) { setError('Enter an email address'); return; }
     setBusy(true); setError(null);
     try {
-      await api.devLogin(email.trim(), name.trim() || undefined);
+      if (openEmailSignIn) await api.joinWithEmail(email.trim(), name.trim() || undefined);
+      else await api.devLogin(email.trim(), name.trim() || undefined);
       await checkAuth();
       if (!useStore.getState().user) {
         setError('Could not start a session. Refresh the page and try again.');
@@ -48,9 +51,9 @@ export function SignIn() {
             <GoogleG /> Sign in with Google
           </a>
         )}
-        {devLogin && (
+        {emailSignIn && (
           <form className="signin__dev" onSubmit={dev}>
-            {googleLogin && <div className="signin__divider"><span>Dev sign-in</span></div>}
+            {googleLogin && <div className="signin__divider"><span>{openEmailSignIn ? 'Or continue with email' : 'Dev sign-in'}</span></div>}
             <input className="text-input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" />
             <input className="text-input" placeholder="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
             <button type="submit" className="btn btn--secondary" disabled={busy}>{busy ? 'Signing in…' : 'Continue with email'}</button>
