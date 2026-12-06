@@ -119,6 +119,8 @@ export const env = {
   runwayDevMcpUrl: (process.env.RUNWAY_DEV_MCP_URL ?? 'https://dev.runwayml.com/mcp').trim(),
   /** runway | xai — Tribe voice preview / office replies when Runway key is set */
   voiceTtsProvider: (process.env.TRIBE_VOICE_TTS_PROVIDER ?? 'runway').trim().toLowerCase(),
+  /** Voice calls: runway (Hermes + Runway TTS) or xai (Grok realtime). Default runway when Runway key is set. */
+  voiceCallProvider: (process.env.TRIBE_VOICE_CALL_PROVIDER ?? '').trim().toLowerCase(),
 
   // ---- computers (Orgo) ----
   /** Primary Orgo computer (chief-of-staff screen + shared fallback when per-role ids are unset). */
@@ -167,6 +169,12 @@ if (process.env.DEV_LOGIN === '1' && !env.devLogin) {
 if (!env.localOnly && !env.allowedEmails.length) {
   console.warn('[env] ALLOWED_EMAILS is empty and APP_URL is public: nobody can sign in with Google, and only sign-ins made with scripts/sign-in-link.sh keep working. Set ALLOWED_EMAILS to let people in.');
 }
+export function voiceCallUsesRunway(): boolean {
+  if (env.voiceCallProvider === 'xai') return false;
+  if (env.voiceCallProvider === 'runway') return Boolean(env.runwayApiSecret);
+  return Boolean(env.runwayApiSecret);
+}
+
 if (!env.localOnly && !env.ownerEmail) {
   console.warn("[env] OWNER_EMAIL is not set and APP_URL is public: no new bot is bound to the computer's own agent, each gets an agent of its own. Set OWNER_EMAIL to the account that should have it.");
 }
