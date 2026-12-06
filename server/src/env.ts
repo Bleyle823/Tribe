@@ -58,6 +58,15 @@ function defaultDbPath(): string {
 const hermesHome = process.env.HERMES_HOME_PRIMARY ?? path.join(os.homedir(), '.hermes');
 const appUrl = process.env.APP_URL ?? 'http://localhost:5173';
 
+/** `hermes` CLI: env override, else monorepo install (Cloud Agent), else PATH. */
+function resolveHermesBin(): string {
+  const fromEnv = process.env.HERMES_BIN?.trim();
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
+  const bundled = new URL('../../node_modules/.bin/hermes', import.meta.url).pathname;
+  if (fs.existsSync(bundled)) return bundled;
+  return fromEnv || 'hermes';
+}
+
 export const env = {
   port: Number(process.env.PORT ?? 8787),
   /**
@@ -82,7 +91,7 @@ export const env = {
 
   // ---- Hermes engine ----
   /** The `hermes` CLI used to start a gateway for each extra bot. */
-  hermesBin: process.env.HERMES_BIN ?? 'hermes',
+  hermesBin: resolveHermesBin(),
   /** The primary bot's Hermes home and API server (an agent that already runs; never restarted by us). */
   hermesHome,
   hermesUrl: (process.env.HERMES_URL ?? 'http://127.0.0.1:8642').replace(/\/+$/, ''),
@@ -96,6 +105,9 @@ export const env = {
   extraMcpServers: process.env.EXTRA_MCP_SERVERS ?? '',
   primaryBotName: process.env.PRIMARY_BOT_NAME ?? 'Doug',
   primaryBotLabel: process.env.PRIMARY_BOT_LABEL ?? 'Chief of Staff',
+  /** When set, every managed Hermes home is pinned to this provider + model (e.g. OpenRouter solar-mini). */
+  hermesDefaultProvider: (process.env.HERMES_DEFAULT_PROVIDER ?? '').trim(),
+  hermesDefaultModel: (process.env.HERMES_DEFAULT_MODEL ?? '').trim(),
 
   // ---- computers (Orgo) ----
   /** Primary Orgo computer (chief-of-staff screen + shared fallback when per-role ids are unset). */
