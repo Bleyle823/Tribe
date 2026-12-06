@@ -22,6 +22,18 @@ for (const b of bots) {
   const hedera = await client.getEnsText({ name, key: 'hedera-account' }).catch(() => null);
   const good = resolved?.source === 'sepolia' && !!resolved.hederaAccount;
   if (good) ok++;
-  console.log(name, { source: resolved?.source, hedera: resolved?.hederaAccount, chainHedera: hedera, botId: b.id });
+  const eac = await client.getEnsText({ name, key: 'eac' }).catch(() => null);
+  const accounts = await client.getEnsText({ name, key: 'accounts' }).catch(() => null);
+  const registry = await client.getEnsText({ name, key: 'registry' }).catch(() => null);
+  console.log(name, {
+    source: resolved?.source,
+    hedera: resolved?.hederaAccount,
+    chainHedera: hedera,
+    registry,
+    eac: eac ? 'set' : 'missing',
+    accounts: accounts ? 'set' : 'missing',
+    consentOk: resolved?.consentOk,
+    botId: b.id,
+  });
 }
 console.log(`verified ${ok}/${bots.length} names with Sepolia resolve`);

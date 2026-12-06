@@ -112,14 +112,18 @@ export async function resolveName(name: string, userId?: string): Promise<Resolv
   const fromEnsBot = userId ? findBotByEnsNameForUser(userId, norm) : findBotByEnsName(norm);
   if (fromEnsBot) {
     const chain = desk.ensLive ? await readAgentTexts(fromEnsBot.name) : null;
-    const record = chain ? { ...fromEnsBot, ...chain, onSepolia: true } : fromEnsBot;
+    const record = chain
+      ? { ...fromEnsBot, ...chain, accounts: chain.accounts ?? fromEnsBot.accounts, eac: chain.eac ?? fromEnsBot.eac, onSepolia: true }
+      : fromEnsBot;
     return { ...record, source: chain ? 'sepolia' : 'fleet', consentOk: consentOkForRecord(record) };
   }
   const role = ROLES.find((r) => norm === `${r}.${desk.parent}` || norm === r);
   if (!role) return null;
   const local = recordOf(role, userId);
   const chain = desk.ensLive ? await readAgentTexts(local.name) : null;
-  const record = chain ? { ...local, ...chain, onSepolia: true } : local;
+  const record = chain
+    ? { ...local, ...chain, accounts: chain.accounts ?? local.accounts, eac: chain.eac ?? local.eac, onSepolia: true }
+    : local;
   const consentOk = consentOkForRecord(record);
   return { ...record, source: chain ? 'sepolia' : 'fleet', consentOk };
 }
@@ -147,23 +151,6 @@ export function recordsToPublish(userId: string): AgentRecord[] {
   for (const rec of deskPipeline(userId)) add(rec);
   for (const { record } of botsWithIdentity(userId)) add(record);
   return out;
-}
-
-function textRecordPairs(rec: AgentRecord): [string, string][] {
-  return [
-    ['description', rec.description],
-    ['endpoint', rec.endpoint],
-    ['hedera-account', rec.hederaAccount],
-    ['agent-id', rec.hcs14],
-    ['x402-url', rec.x402Url],
-    ['a2a', rec.a2aUrl],
-    ['mcp', rec.mcpUrl],
-    ['pay-asset', rec.asset],
-    ['pay-chain', rec.chain],
-    ['hcs-topic', rec.hcsTopic],
-    ['accounts', JSON.stringify(rec.accounts)],
-    ['eac', JSON.stringify(rec.eac)],
-  ];
 }
 
 async function enrichWithSepolia(records: AgentRecord[]): Promise<AgentRecord[]> {

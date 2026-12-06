@@ -6,7 +6,7 @@ import type { OfficeAgent } from './Office3D';
 import { AgentRoleIcon } from '../avatar/AgentRoleIcon';
 import { EnsLabel, EnsMark, EnsNameLink } from '../components/EnsMark';
 import { HederaAccountLink, ServiceEndpointLinks } from '../components/IdentityLinkRow';
-import { absoluteServiceUrl, ensExplorerNameUrl } from '../lib/identityLinks';
+import { ensExplorerNameUrl } from '../lib/identityLinks';
 
 const Office3D = lazy(() => import('./Office3D').then((m) => ({ default: m.Office3D })));
 import './desk.css';
@@ -124,7 +124,26 @@ export function DeskView() {
   };
   const [selected, setSelected] = useState<string | null>('researcher');
   const [hireName, setHireName] = useState('');
-  const [resolved, setResolved] = useState<Record<string, string> | null>(null);
+  type ResolvedAgent = {
+    name: string;
+    source: string;
+    payTo?: string;
+    hederaAccount?: string;
+    asset?: string;
+    payAsset?: string;
+    payChain?: string;
+    endpoint?: string;
+    mcpUrl?: string;
+    a2aUrl?: string;
+    x402Url?: string;
+    hcs14?: string;
+    registryId?: string;
+    consentOk?: boolean;
+    accounts?: { id: string; consent: string }[];
+    eac?: { agentMayEdit: string[]; ownerKeeps: string[] };
+    explorerUrl?: string;
+  };
+  const [resolved, setResolved] = useState<ResolvedAgent | null>(null);
   const [hired, setHired] = useState<string | null>(null);
   const [publishNote, setPublishNote] = useState<string | null>(null);
 
@@ -157,13 +176,12 @@ export function DeskView() {
     setHired(null);
     const name = hireName.trim();
     try {
-      const found = await deskFetch<Record<string, string>>(`/api/desk/resolve?name=${encodeURIComponent(name)}`);
+      const found = await deskFetch<ResolvedAgent>(`/api/desk/resolve?name=${encodeURIComponent(name)}`);
       setResolved({
-        name: found.name,
+        ...found,
         payTo: found.hederaAccount,
-        asset: found.asset,
-        endpoint: found.x402Url,
-        source: found.source,
+        asset: found.payAsset ?? found.asset,
+        endpoint: found.x402Url ?? found.endpoint,
       });
     } catch (e) {
       setResolved(null);
@@ -388,10 +406,21 @@ export function DeskView() {
                 <span className="desk__resolve-source"> ({resolved.source === 'sepolia' ? 'Sepolia' : resolved.source})</span>
               </dd>
             </div>
-            <div><dt>Payee</dt><dd><HederaAccountLink account={resolved.payTo} /></dd></div>
-            <div><dt>Asset</dt><dd>{resolved.asset}</dd></div>
-            <div><dt>Endpoint</dt><dd><a className="identity-link identity-link--mono" href={absoluteServiceUrl(resolved.endpoint)} target="_blank" rel="noopener noreferrer">{resolved.endpoint}</a></dd></div>
-            <div><dt>Source</dt><dd>{resolved.source === 'sepolia' ? 'Sepolia ENS' : 'Fleet (until published)'}</dd></div>
+            <div><dt>Payee</dt><dd><HederaAccountLink account={resolved.payTo ?? resolved.hederaAccount ?? ''} /></dd></div>
+            <div><dt>Pay in</dt><dd>{resolved.payAsset ?? resolved.asset} on {resolved.payChain ?? '—'}</dd></div>
+            <div><dt>Registry</dt><dd><code>{resolved.registryId ?? resolved.hcs14}</code></dd></div>
+            <div><dt>Consent</dt><dd>{resolved.consentOk ? 'Valid signed account consent' : 'Unverified (republish fleet)'}</dd></div>
+            {resolved.accounts?.length ? (
+              <div><dt>Accounts</dt><dd><code>{JSON.stringify(resolved.accounts)}</code></dd></div>
+            ) : null}
+            {resolved.eac ? (
+              <div>
+                <dt>EAC</dt>
+                <dd>Agent may edit: {resolved.eac.agentMayEdit.join(', ')} · Owner keeps: {resolved.eac.ownerKeeps.join(', ')}</dd>
+              </div>
+            ) : null}
+            <div><dt>MCP / A2A / x402</dt><dd><ServiceEndpointLinks mcpUrl={resolved.mcpUrl} a2aUrl={resolved.a2aUrl} x402Url={resolved.x402Url ?? resolved.endpoint} endpoint={resolved.endpoint} /></dd></div>
+            <div><dt>Source</dt><dd>{resolved.source === 'sepolia' ? 'Sepolia ENS (live resolve)' : 'Fleet (publish to Sepolia)'}</dd></div>
           </dl>
         )}
         {hired && <p>{hired}</p>}

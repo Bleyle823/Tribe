@@ -47,7 +47,10 @@ export function Web3IdentityCard({ bot, compact }: { bot: Bot; compact?: boolean
           <Web3Row dt="EVM" dd={bot.evmAddress} mono />
         ) : null}
         {bot.hcs14 ? (
-          <Web3Row dt="HCS-14" dd={bot.hcs14} mono />
+          <Web3Row dt="Registry (HCS-14)" dd={bot.hcs14} mono />
+        ) : null}
+        {bot.payAsset ? (
+          <Web3Row dt="Prefers pay" dd={`${bot.payAsset} on ${bot.payChain || 'hedera:testnet'}`} />
         ) : null}
       </dl>
       {!compact ? (

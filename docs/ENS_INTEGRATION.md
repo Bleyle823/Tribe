@@ -30,10 +30,10 @@ Published keys (see `server/src/desk/fleet.ts`):
 | `a2a` | Agent-to-agent card URL |
 | `mcp` | MCP base URL |
 | `hedera-account` | Payee account |
-| `agent-id` | HCS-14 identifier |
+| `agent-id` / `registry` | HCS-14 onchain agent registry id |
 | `pay-asset` / `pay-chain` | Preferred payment |
 | `accounts` | JSON consent list |
-| `eac` | Enhanced access control hints |
+| `eac` | Enhanced access control (delegated record edits) |
 | `hcs-topic` | Hedera topic when configured |
 
 ## Operating the demo
@@ -58,4 +58,7 @@ Without `ENS_LIVE`, resolve still serves the fleet from the server (functional o
 - [x] HCS-14 / agent-id + accounts with signed consent
 - [x] Resolve before pay (hire flow)
 - [x] UI shows the same names as the API and links to explorers
-- [ ] Your live Sepolia (or mainnet) parent + resolver — **required for prize submission**
+- [x] Public `GET /api/ens/resolve?name=…` (Sepolia-backed profile)
+- [x] `eac` + `accounts` published and read back from Sepolia
+- [ ] `SERVER_URL` set to your **live demo** host and fleet **republished** (so MCP/A2A/x402 are not `localhost`)
+- [ ] Submission link + short demo video — see [`ENS_HACKATHON_QUALIFICATION.md`](ENS_HACKATHON_QUALIFICATION.md)

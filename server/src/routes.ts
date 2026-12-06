@@ -94,6 +94,17 @@ api.get('/auth/me', (c) => {
   return c.json({ user, devLogin: canDevLogin(c), googleLogin: composioReady });
 });
 
+/** Public ENS agent lookup for demos (resolves Sepolia text records; no auth). */
+api.get('/ens/resolve', async (c) => {
+  const name = (c.req.query('name') ?? '').trim();
+  if (!name) return c.json({ error: 'name query required' }, 400);
+  const { resolveName } = await import('./desk/fleet.js');
+  const { publicAgentProfile } = await import('./ens/publicResolve.js');
+  const found = await resolveName(name);
+  if (!found) return c.json({ error: 'unknown name' }, 404);
+  return c.json(publicAgentProfile(found));
+});
+
 /** Lets the web app store the session token for WebSocket/SSE when cookies are blocked (preview iframe). */
 api.post('/auth/session-sync', (c) => {
   const token = sessionTokenFromRequest(c);
@@ -243,7 +254,11 @@ api.post('/auth/logout', (c) => { destroySession(c); return c.json({ ok: true })
 // that happen to start the same way (DELETE /api/apps/callback is "disconnect the app `callback`").
 // Every route under /api/auth/ is defined above and is meant to work signed out.
 api.use('/*', async (c, next) => {
-  const open = c.req.path.startsWith('/api/auth/') || (c.req.method === 'GET' && c.req.path === '/api/apps/callback') || c.req.path === '/api/health';
+  const open =
+    c.req.path.startsWith('/auth/')
+    || (c.req.method === 'GET' && c.req.path === '/apps/callback')
+    || c.req.path === '/health'
+    || (c.req.method === 'GET' && c.req.path === '/ens/resolve');
   return open ? next() : requireUser(c, next);
 });
 

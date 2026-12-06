@@ -70,7 +70,8 @@ deskApi.get('/resolve', async (c) => {
   const name = c.req.query('name') ?? '';
   const found = await resolveName(name, c.get('user').id);
   if (!found) return c.json({ error: 'unknown name' }, 404);
-  return c.json(found);
+  const { publicAgentProfile } = await import('../ens/publicResolve.js');
+  return c.json(publicAgentProfile(found));
 });
 
 deskApi.post('/decide', async (c) => {

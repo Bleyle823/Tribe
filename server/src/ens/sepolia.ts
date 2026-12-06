@@ -6,6 +6,7 @@ import { normalize } from 'viem/ens';
 import { sepolia } from 'viem/chains';
 import { desk } from '../desk/config.js';
 import type { AgentRecord } from '../desk/fleet.js';
+import { agentTextRecordPairs, parseAccountsJson, parseEacJson } from './agentTextRecords.js';
 import { resolverForName } from './lookup.js';
 
 const chain = addEnsContracts(sepolia);
@@ -18,28 +19,7 @@ export function publicClient() {
 }
 
 function recordToTexts(rec: AgentRecord): AgentTextPair[] {
-  const pairs: AgentTextPair[] = [
-    ['description', rec.description],
-    ['url', rec.endpoint],
-    ['endpoint', rec.endpoint],
-    ['hedera-account', rec.hederaAccount],
-    ['agent-id', rec.hcs14],
-    ['x402-url', rec.x402Url],
-    ['a2a', rec.a2aUrl],
-    ['mcp', rec.mcpUrl],
-    ['pay-asset', rec.asset],
-    ['pay-chain', rec.chain],
-    ['hcs-topic', rec.hcsTopic],
-    ['accounts', JSON.stringify(rec.accounts)],
-  ];
-  const seen = new Set<string>();
-  const out: AgentTextPair[] = [];
-  for (const [k, v] of pairs) {
-    if (!v || seen.has(k)) continue;
-    seen.add(k);
-    out.push([k, v]);
-  }
-  return out;
+  return agentTextRecordPairs(rec);
 }
 
 /** Read Tribe agent text records from Sepolia (Universal Resolver + parent Permissioned Resolver). */
@@ -52,26 +32,37 @@ export async function readAgentTexts(fullName: string): Promise<Partial<AgentRec
     const hederaAccount = await text('hedera-account');
     const description = await text('description');
     if (!hederaAccount && !description) return null;
-    const [endpoint, agentId, x402Url, a2aUrl, mcpUrl, asset, topic, url] = await Promise.all([
-      text('endpoint'),
-      text('agent-id'),
-      text('x402-url'),
-      text('a2a'),
-      text('mcp'),
-      text('pay-asset'),
-      text('hcs-topic'),
-      text('url'),
-    ]);
+    const [endpoint, agentId, registry, x402Url, a2aUrl, mcpUrl, asset, payChain, topic, url, accountsRaw, eacRaw] =
+      await Promise.all([
+        text('endpoint'),
+        text('agent-id'),
+        text('registry'),
+        text('x402-url'),
+        text('a2a'),
+        text('mcp'),
+        text('pay-asset'),
+        text('pay-chain'),
+        text('hcs-topic'),
+        text('url'),
+        text('accounts'),
+        text('eac'),
+      ]);
+    const accounts = parseAccountsJson(accountsRaw);
+    const eac = parseEacJson(eacRaw);
+    const hcs14 = agentId || registry || undefined;
     return {
       hederaAccount: hederaAccount || undefined,
       description: description || undefined,
       endpoint: endpoint || url || undefined,
-      hcs14: agentId || undefined,
+      hcs14,
       x402Url: x402Url || undefined,
       a2aUrl: a2aUrl || undefined,
       mcpUrl: mcpUrl || undefined,
       asset: asset || undefined,
+      chain: (payChain as AgentRecord['chain']) || undefined,
       hcsTopic: topic || undefined,
+      accounts,
+      eac,
     };
   } catch {
     return null;
