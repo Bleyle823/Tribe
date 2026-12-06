@@ -36,6 +36,28 @@ CFO Hedera account (decide / hire)
 
 ## Setup (testnet)
 
+### One-command bootstrap (recommended)
+
+Cloud agents cannot pass the Portal **web** faucet (Cloudflare). Use the **Faucet API** with a [Portal Personal Access Token](https://docs.hedera.com/learn/getting-started/faucet-api):
+
+1. Add to `.env` (never commit):
+
+```bash
+HEDERA_PAT=<portal-personal-access-token>
+HEDERA_PRIVATE_KEY=<existing-ecdsa-hex-from-.env.example-comment>
+```
+
+2. Run:
+
+```bash
+node --env-file=.env scripts/hedera-fund-and-provision.mjs
+node --env-file=.env scripts/hedera-e2e-live.mjs
+```
+
+The provision script funds your operator EVM alias (`0x732e…` for the repo’s sample key), creates researcher / CFO / vendor / external payer accounts, and merges `.env`.
+
+### Manual setup
+
 1. Create three agent accounts (researcher, scout, CFO) plus one **vendor** account (not yours — another team or a dedicated “xAI meter” account).
 2. Fund CFO and researcher with testnet HBAR; fund an **external payer** wallet for the qualifying payment.
 3. In `.env`:
