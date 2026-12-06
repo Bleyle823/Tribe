@@ -26,7 +26,14 @@ function sessionCookieSecure(c: Context): boolean {
 export function createSession(c: Context, userId: string, opts: { owner?: boolean } = {}) {
   const t = token();
   db.prepare('INSERT INTO auth_sessions(token,user_id,created_at,expires_at,owner) VALUES (?,?,?,?,?)').run(t, userId, now(), now() + TTL_MS, opts.owner ? 1 : 0);
-  setCookie(c, COOKIE, t, { httpOnly: true, sameSite: 'Lax', secure: sessionCookieSecure(c), path: '/', maxAge: TTL_MS / 1000 });
+  const secure = sessionCookieSecure(c);
+  setCookie(c, COOKIE, t, {
+    httpOnly: true,
+    sameSite: secure ? 'None' : 'Lax',
+    secure,
+    path: '/',
+    maxAge: TTL_MS / 1000,
+  });
 }
 
 export function destroySession(c: Context) {
@@ -75,6 +82,17 @@ const originOf = (u: string) => { try { return new URL(u).origin; } catch { retu
 /** Origins the web app is served from: APP_URL, and SERVER_URL when the server serves the built app itself. */
 const appOrigins = new Set([originOf(env.appUrl), originOf(env.serverUrl)].filter((o): o is string => !!o));
 
+/** Cloud / IDE previews (Cursor) often embed the app in a parent frame, so fetches are `cross-site` but Origin is still the preview host. */
+export function isTrustedPreviewOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return host.endsWith('.cursorvm.com') || host === 'cursorvm.com' || host.endsWith('.cursor.com') || host === 'cursor.com';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Whether a request may act with the user's cookie. Browsers say where a request comes from
  * (Sec-Fetch-Site, Origin); anything from another site is refused, so a page elsewhere (including
@@ -83,7 +101,9 @@ const appOrigins = new Set([originOf(env.appUrl), originOf(env.serverUrl)].filte
  * ambient cookie.
  */
 export function isSameOriginRequest(origin: string | undefined, fetchSite: string | undefined): boolean {
-  if (fetchSite) return fetchSite === 'same-origin' || fetchSite === 'none';
+  if (fetchSite === 'same-origin' || fetchSite === 'none') return true;
+  if (isTrustedPreviewOrigin(origin)) return true;
+  if (fetchSite) return false;
   if (origin) return appOrigins.has(origin);
   return true;
 }
