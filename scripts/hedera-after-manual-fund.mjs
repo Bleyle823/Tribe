@@ -23,7 +23,7 @@ if (!operatorKeyHex) {
   console.error('Set HEDERA_PRIVATE_KEY in .env');
   process.exit(1);
 }
-const operatorKey = PrivateKey.fromStringECDSA(operatorKeyHex);
+const operatorKey = PrivateKey.fromStringECDSA(operatorKeyHex.replace(/^0x/i, ''));
 const evm = `0x${operatorKey.publicKey.toEvmAddress()}`;
 const mirror = (process.env.HEDERA_MIRROR_URL ?? 'https://testnet.mirrornode.hedera.com/api/v1').replace(/\/$/, '');
 
@@ -93,6 +93,7 @@ for (const [role, hbar] of [
   console.log('Creating', role, '...');
   accounts[role] = await createChild(operatorId, hbar);
   console.log(' ', accounts[role].accountId, accounts[role].evm);
+  writeFileSync('data/hedera-agents.local.json', JSON.stringify({ operatorId, evm, accounts, at: new Date().toISOString() }, null, 2));
 }
 
 const payload = { operatorId, evm, accounts, at: new Date().toISOString() };

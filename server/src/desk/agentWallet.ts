@@ -3,6 +3,12 @@ import { accountFor } from './identity.js';
 
 export type AgentWallet = { accountId: string; privateKey: string | null };
 
+/** Repo keys are ECDSA hex from Portal / generateECDSA. */
+export async function parsePrivateKey(hex: string) {
+  const sdk = await import('@hashgraph/sdk');
+  return sdk.PrivateKey.fromStringECDSA(hex.replace(/^0x/i, ''));
+}
+
 /** Hedera account + signing key for a desk role (agent operates its own balance). */
 export function walletFor(role: Role): AgentWallet {
   const accountId = accountFor(role);

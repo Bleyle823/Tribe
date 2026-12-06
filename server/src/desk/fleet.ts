@@ -67,7 +67,16 @@ export function buildRecord(role: Role, account = provisionalAccount(role)): Age
 
 export function ensureFleet() {
   for (const role of ROLES) {
-    if (!loadFleet<AgentRecord>(role)) saveFleet(role, buildRecord(role));
+    const acct = accountFor(role);
+    const existing = loadFleet<AgentRecord>(role);
+    if (!existing) {
+      saveFleet(role, buildRecord(role, acct));
+      continue;
+    }
+    if (acct && existing.hederaAccount !== acct) {
+      const rebuilt = buildRecord(role, acct);
+      saveFleet(role, { ...existing, hederaAccount: acct, hcs14: rebuilt.hcs14, accounts: rebuilt.accounts });
+    }
   }
 }
 
