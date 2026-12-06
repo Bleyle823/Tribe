@@ -94,6 +94,8 @@ Tribe uses [ENS](https://docs.ens.domains/) text records on **Ethereum Sepolia**
 
 UI uses the official **ENS mark** on ENS surfaces ([`web/public/ens-mark-blue.svg`](web/public/ens-mark-blue.svg))
 
+Step-by-step for **`bleyleteam.eth`**, subnames, ens-mcp, and MCP tools: [`docs/ENS_SETUP.md`](docs/ENS_SETUP.md).
+
 Each bot can get an ENS subname, Hedera account, and desk role in **Bot settings** or **Create New Bot**. Assign three bots to researcher/scout/cFO roles to run the pipeline; Doug (or any bot) can still be hired by ENS name.
 
 ### 3D office

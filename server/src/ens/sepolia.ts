@@ -5,6 +5,7 @@ import { normalize } from 'viem/ens';
 import { sepolia } from 'viem/chains';
 import { desk } from '../desk/config.js';
 import type { AgentRecord } from '../desk/fleet.js';
+import { resolverForName } from './lookup.js';
 
 const chain = addEnsContracts(sepolia);
 
@@ -99,14 +100,24 @@ export async function readAgentTexts(fullName: string): Promise<Partial<AgentRec
   }
 }
 
+export async function effectiveResolver(record?: AgentRecord): Promise<Hex | null> {
+  const configured = process.env.ENS_RESOLVER?.trim();
+  if (configured && /^0x[0-9a-fA-F]{40}$/.test(configured) && !/^0x0{40}$/i.test(configured)) {
+    return configured as Hex;
+  }
+  const fromName = await resolverForName(record?.name ?? desk.parent);
+  if (fromName && /^0x[0-9a-fA-F]{40}$/.test(fromName) && !/^0x0{40}$/i.test(fromName)) return fromName as Hex;
+  return null;
+}
+
 export async function publishRecords(records: AgentRecord[]): Promise<{ published: boolean; txs: number; reason: string }> {
   const key = process.env.SEPOLIA_PRIVATE_KEY?.trim();
-  const resolver = process.env.ENS_RESOLVER?.trim() as Hex | undefined;
   if (!desk.ensLive || !key) {
     return { published: false, txs: 0, reason: 'Set ENS_LIVE=1 and SEPOLIA_PRIVATE_KEY to publish on Sepolia.' };
   }
-  if (!resolver || !/^0x[0-9a-fA-F]{40}$/.test(resolver) || /^0x0{40}$/i.test(resolver)) {
-    return { published: false, txs: 0, reason: 'Set ENS_RESOLVER to the Permissioned Resolver contract address.' };
+  const resolver = await effectiveResolver(records[0]);
+  if (!resolver) {
+    return { published: false, txs: 0, reason: 'Set ENS_RESOLVER or ensure the parent name has a resolver on Sepolia.' };
   }
   const account = privateKeyToAccount(key as Hex);
   const wallet = createWalletClient({ account, chain, transport: http(desk.sepoliaRpc) });

@@ -18,16 +18,16 @@ deskApi.use('*', requireUser);
 
 deskApi.get('/plugins', (c) => c.json({ plugins: listPlugins() }));
 
-deskApi.get('/ens/status', (c) => c.json(ensChainStatus()));
+deskApi.get('/ens/status', async (c) => c.json(await ensChainStatus()));
 
-deskApi.get('/state', (c) => {
+deskApi.get('/state', async (c) => {
   const user = c.get('user');
   const team = teamAgents(user.id);
   const poseMap = poses();
   return c.json({
     dry: desk.dry,
     parent: desk.parent,
-    ens: ensChainStatus(),
+    ens: await ensChainStatus(),
     bots: listBots(user.id).map((b) => ({
       id: b.id,
       name: b.name,

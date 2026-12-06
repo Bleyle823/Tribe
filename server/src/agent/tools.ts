@@ -328,8 +328,43 @@ const CORE_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'resolve_ens_name',
+    description: 'Resolve an ENS name on Sepolia to an Ethereum address (same role as ens-mcp resolve_ens_name). For Tribe agent profiles use resolve_ens_agent instead.',
+    parameters: obj({ domain: { type: 'string', description: 'Full ENS name, e.g. bleyleteam.eth' } }, ['domain']),
+    activity: 'working',
+    label: 'Resolving ENS on Sepolia',
+    impl: async (a) => {
+      const { resolveEnsName } = await import('../ens/lookup.js');
+      const addr = await resolveEnsName(String(a.domain ?? ''));
+      return { output: addr ?? 'None', summary: addr ? `Resolved ${a.domain}` : `No address for ${a.domain}` };
+    },
+  },
+  {
+    name: 'get_ens_domain_details',
+    description: 'Sepolia ENS domain details (address, resolver, Tribe text records). Similar to ens-mcp get_domain_details but for the chain Tribe uses (Sepolia).',
+    parameters: obj({ domain: { type: 'string' } }, ['domain']),
+    activity: 'working',
+    label: 'ENS domain details',
+    impl: async (a) => {
+      const { formatDomainDetails } = await import('../ens/lookup.js');
+      return { output: await formatDomainDetails(String(a.domain ?? '')), summary: `ENS details for ${a.domain}` };
+    },
+  },
+  {
+    name: 'publish_ens_agents',
+    description: 'Publish this account’s desk/agent text records to Sepolia ENS (requires ENS_LIVE, SEPOLIA_PRIVATE_KEY, and subnames on chain).',
+    parameters: obj({}),
+    activity: 'working',
+    label: 'Publishing ENS on Sepolia',
+    impl: async (_a, ctx) => {
+      const { publishToSepolia } = await import('../desk/fleet.js');
+      const r = await publishToSepolia(ctx.userId);
+      return { output: JSON.stringify(r), summary: r.published ? 'Published ENS records' : 'ENS publish skipped' };
+    },
+  },
+  {
     name: 'resolve_ens_agent',
-    description: 'Resolve an ENS agent name (such as doug.tribe.eth or researcher.tribe.eth) to the Hedera account, HCS-14 id, and x402 endpoint. Use this before paying another agent.',
+    description: 'Resolve an ENS agent name (such as doug.bleyleteam.eth or researcher) to the Hedera account, HCS-14 id, and x402 endpoint. Use this before paying another agent.',
     parameters: obj({ name: { type: 'string', description: 'Full ENS name or desk role (researcher, scout, cfo).' } }, ['name']),
     activity: 'working',
     label: 'Resolving an ENS name',
