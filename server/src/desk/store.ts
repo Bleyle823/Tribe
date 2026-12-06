@@ -45,6 +45,24 @@ CREATE TABLE IF NOT EXISTS desk_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS desk_agent_ledger (
+  id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  agent_role TEXT NOT NULL,
+  agent_account TEXT NOT NULL,
+  counterparty_account TEXT NOT NULL,
+  external_revenue INTEGER NOT NULL,
+  vendor TEXT NOT NULL,
+  amount TEXT NOT NULL,
+  asset TEXT NOT NULL,
+  tx_id TEXT,
+  hashscan TEXT,
+  dry INTEGER NOT NULL,
+  ref TEXT,
+  note TEXT,
+  hcs_id TEXT
+);
 `);
 
 export type Receipt = {
@@ -101,6 +119,58 @@ export function insertDecision(d: DecisionRow) {
 export function listDecisions(limit = 20): DecisionRow[] {
   const rows = db.prepare('SELECT * FROM desk_decisions ORDER BY at DESC LIMIT ?').all(limit) as Record<string, unknown>[];
   return rows.map(mapDecision);
+}
+
+export type LedgerRow = {
+  id: string;
+  at: string;
+  kind: 'revenue' | 'cost';
+  agentRole: string;
+  agentAccount: string;
+  counterpartyAccount: string;
+  externalRevenue: number;
+  vendor: string;
+  amount: string;
+  asset: string;
+  txId: string | null;
+  hashscan: string | null;
+  dry: boolean;
+  ref: string | null;
+  note: string | null;
+  hcsId: string | null;
+};
+
+export function insertLedgerRow(r: LedgerRow) {
+  db.prepare(
+    `INSERT INTO desk_agent_ledger(id,at,kind,agent_role,agent_account,counterparty_account,external_revenue,vendor,amount,asset,tx_id,hashscan,dry,ref,note,hcs_id)
+     VALUES (@id,@at,@kind,@agentRole,@agentAccount,@counterpartyAccount,@externalRevenue,@vendor,@amount,@asset,@txId,@hashscan,@dry,@ref,@note,@hcsId)`,
+  ).run({
+    ...r,
+    externalRevenue: r.externalRevenue ? 1 : 0,
+    dry: r.dry ? 1 : 0,
+  });
+}
+
+export function listLedger(limit = 50): LedgerRow[] {
+  const rows = db.prepare('SELECT * FROM desk_agent_ledger ORDER BY at DESC LIMIT ?').all(limit) as Record<string, unknown>[];
+  return rows.map((r) => ({
+    id: String(r.id),
+    at: String(r.at),
+    kind: r.kind as LedgerRow['kind'],
+    agentRole: String(r.agent_role),
+    agentAccount: String(r.agent_account),
+    counterpartyAccount: String(r.counterparty_account),
+    externalRevenue: r.external_revenue === 1 ? 1 : 0,
+    vendor: String(r.vendor),
+    amount: String(r.amount),
+    asset: String(r.asset),
+    txId: r.tx_id ? String(r.tx_id) : null,
+    hashscan: r.hashscan ? String(r.hashscan) : null,
+    dry: r.dry === 1,
+    ref: r.ref ? String(r.ref) : null,
+    note: r.note ? String(r.note) : null,
+    hcsId: r.hcs_id ? String(r.hcs_id) : null,
+  }));
 }
 
 export function listReceipts(limit = 20): Receipt[] {

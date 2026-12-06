@@ -6,7 +6,10 @@ import { createDeskSubnames, subnameOnChainStatus, DESK_SUBNAME_LABELS } from '.
 import { agentRecordJson, deskPipelineResolved, editRecord, publishToSepolia, resolveName, recordOf } from './fleet.js';
 import { ensureEnsSubnamesForUser } from './botFleet.js';
 import { recordForBotId } from './botFleet.js';
+import { recordLedgerEntry } from './economics.js';
+import { payerAccountFromTx, txIdFromPaymentHeader } from './mirror.js';
 import { buy, challenge } from './x402.js';
+import { economicsSummary } from './economics.js';
 import { listDecisions, listReceipts, poses } from './store.js';
 import { listTreasury } from '../treasury/store.js';
 import { treasury } from '../treasury/config.js';
@@ -61,10 +64,13 @@ deskApi.get('/state', async (c) => {
     agents: pipeline.map((n) => agentRecordJson(n, poseMap[n.role])),
     decisions: listDecisions(),
     receipts: listReceipts(),
+    economics: economicsSummary(50),
     treasury: listTreasury(user.id),
     treasuryDry: treasury.dry,
   });
 });
+
+deskApi.get('/economics', (c) => c.json(economicsSummary(100)));
 
 deskApi.get('/resolve', async (c) => {
   const name = c.req.query('name') ?? '';
@@ -161,13 +167,35 @@ deskApi.get('/a2a/:role', (c) => {
 
 export const x402Api = new Hono();
 
-function paidBrief(botId: string, c: { req: { header: (n: string) => string | undefined } }) {
+const loggedBriefTx = new Set<string>();
+
+async function logExternalBriefPayment(rec: { hederaAccount: string }, payHeader: string, amount: string) {
+  const txId = txIdFromPaymentHeader(payHeader);
+  if (!txId || loggedBriefTx.has(txId)) return;
+  const payer = (await payerAccountFromTx(txId)) ?? 'unknown';
+  loggedBriefTx.add(txId);
+  await recordLedgerEntry({
+    kind: 'revenue',
+    agentRole: 'researcher',
+    agentAccount: rec.hederaAccount,
+    counterpartyAccount: payer,
+    vendor: 'brief',
+    amount,
+    asset: desk.tokenId || 'HBAR',
+    txId,
+    dry: false,
+    note: 'x402 brief (external client)',
+  });
+}
+
+async function paidBrief(botId: string, c: { req: { header: (n: string) => string | undefined } }) {
   const rec = recordForBotId(botId);
   if (!rec) return null;
   const pay = c.req.header('x-payment');
   if (!pay && !desk.dry) {
     return challenge(`${desk.publicBase}/api/x402/bots/${botId}/brief`, 'The researcher brief', desk.briefAmount, rec.hederaAccount);
   }
+  if (pay && !desk.dry) await logExternalBriefPayment(rec, pay, desk.briefAmount);
   return {
     from: rec.name,
     displayName: rec.displayName,
@@ -176,8 +204,8 @@ function paidBrief(botId: string, c: { req: { header: (n: string) => string | un
   };
 }
 
-x402Api.get('/bots/:botId/brief', (c) => {
-  const body = paidBrief(c.req.param('botId'), c);
+x402Api.get('/bots/:botId/brief', async (c) => {
+  const body = await paidBrief(c.req.param('botId'), c);
   if (!body) return c.json({ error: 'unknown agent' }, 404);
   if ('x402Version' in body) return c.json(body, 402);
   return c.json(body);
@@ -192,12 +220,15 @@ x402Api.get('/headline', (c) => {
   return c.json({ headline: 'HBAR holds the strike into the close', supports: 'YES' });
 });
 
-x402Api.get('/brief', (c) => {
+x402Api.get('/economics', (c) => c.json(economicsSummary(200)));
+
+x402Api.get('/brief', async (c) => {
   const pay = c.req.header('x-payment');
   const researcher = recordOf('researcher');
   if (!pay && !desk.dry) {
     return c.json(challenge(`${desk.publicBase}/api/x402/brief`, 'The researcher brief', desk.briefAmount, researcher.hederaAccount), 402);
   }
+  if (pay && !desk.dry) await logExternalBriefPayment(researcher, pay, desk.briefAmount);
   return c.json({
     from: researcher.name,
     brief: 'HBAR holds the strike into the close. The rule reads that as YES.',

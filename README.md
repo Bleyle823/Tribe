@@ -239,8 +239,9 @@ Copy [`.env.example`](.env.example). High-signal groups:
 |-------|------------------|
 | **Build with Uniswap** | [`server/src/plugins/providers/uniswap-trading.ts`](server/src/plugins/providers/uniswap-trading.ts), [`FEEDBACK.md`](FEEDBACK.md) |
 | **Smartest DeFi Agent (Hedera)** | [`server/src/desk/decide.ts`](server/src/desk/decide.ts), [`server/src/desk/hedera.ts`](server/src/desk/hedera.ts), `run_news_trader_brief` |
+| **Self-sustaining agent (Hedera)** | [`docs/HEDERA_SELF_SUSTAINING_AGENTS.md`](docs/HEDERA_SELF_SUSTAINING_AGENTS.md), public ledger [`GET /api/x402/economics`](server/src/desk/routes.ts) |
 
-Plan: [`docs/HACKATHON_PLAN.md`](docs/HACKATHON_PLAN.md) · Pitch: [`docs/PITCH_DECK.md`](docs/PITCH_DECK.md)
+Plan: [`docs/HACKATHON_PLAN.md`](docs/HACKATHON_PLAN.md) · Pitch: [`docs/PITCH_DECK.md`](docs/PITCH_DECK.md) · Economics: [`docs/HEDERA_SELF_SUSTAINING_AGENTS.md`](docs/HEDERA_SELF_SUSTAINING_AGENTS.md)
 
 ---
 

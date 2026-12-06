@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { desk, type Role } from './config.js';
 import { resolveName } from './fleet.js';
+import { walletFor } from './agentWallet.js';
+import { recordX402Exchange } from './economics.js';
 import { ensureRails, signExactTransfer } from './hedera.js';
 import { insertReceipt, refUsed, type Receipt } from './store.js';
 
@@ -81,10 +83,17 @@ export async function buy<T>(opts: {
 
   let txId: string | null = null;
   let dry = desk.dry;
+  const payerWallet = walletFor(opts.agent);
+  if (!desk.dry && !payerWallet.privateKey) {
+    throw new SpendRefused(`${opts.agent}: no Hedera key for account ${payerWallet.accountId} (set HEDERA_${opts.agent.toUpperCase()}_PRIVATE_KEY)`);
+  }
+
   if (!desk.dry) {
     signedRefs.add(ref);
     try {
       const transaction = await signExactTransfer({
+        payerAccount: payerWallet.accountId,
+        payerKey: payerWallet.privateKey!,
         payTo: quote.payTo,
         amount: quote.amount,
         asset: quote.asset,
@@ -134,5 +143,17 @@ export async function buy<T>(opts: {
     txId,
   };
   insertReceipt(receipt);
+  await recordX402Exchange({
+    payerRole: opts.agent,
+    payerAccount: payerWallet.accountId,
+    payeeRole: opts.payeeRole,
+    payeeAccount: payee.hederaAccount,
+    vendor: opts.vendor,
+    amount: opts.amount,
+    asset: quote.asset,
+    txId,
+    dry,
+    ref,
+  });
   return data;
 }
