@@ -28,12 +28,15 @@ globalThis.fetch = async (url, init) => {
       ok: true,
       text: async () =>
         JSON.stringify({
-          quote: { output: { amount: '1234567' } },
+          quote: { output: { amount: '1234567' }, routing: 'CLASSIC' },
           routing: 'CLASSIC',
+          requestId: 'mock-quote',
         }),
     };
   }
   if (u.includes('/v1/swap')) {
+    const req = JSON.parse(init.body);
+    if (!req.quote) throw new Error('swap expects inner quote object');
     return {
       ok: true,
       text: async () =>
