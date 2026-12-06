@@ -206,19 +206,9 @@ export { fullEnsName, normalizeSubname, buildRecordFromBot, patchBotIdentity } f
  * Write agent text records to Sepolia for the desk fleet and every bot on this account with an ENS name.
  */
 export async function publishToSepolia(userId?: string): Promise<{ published: boolean; reason: string; txs?: number; names: string[] }> {
-  const records: AgentRecord[] = [];
-  const seen = new Set<string>();
-  const add = (r: AgentRecord) => {
-    if (seen.has(r.name)) return;
-    seen.add(r.name);
-    records.push(r);
-  };
-  if (userId) {
-    for (const r of teamAgents(userId)) add(r);
-  } else {
-    ensureFleet();
-    for (const role of ROLES) add(recordOf(role));
-  }
+  const records: AgentRecord[] = userId
+    ? recordsToPublish(userId)
+    : (ensureFleet(), ROLES.map((role) => recordOf(role)));
   const result = await publishRecords(records);
   return {
     published: result.published,

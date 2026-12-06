@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { env } from '../env.js';
 import { desk, ROLES, type Role } from './config.js';
 import { consentValid, hcs14, signConsent } from './identity.js';
 import type { AgentRecord } from './fleet.js';
@@ -148,7 +149,24 @@ export function consentOkForRecord(record: AgentRecord): boolean {
   return record.accounts.every((a) => consentValid(record.role, a.id, a.consent, record.botId));
 }
 
-/** Desk pipeline bots should use role as subname under ENS_PARENT when none was set yet. */
+function subnameTaken(sub: string, exceptBotId: string): boolean {
+  if (!sub) return true;
+  return !!db.prepare(`SELECT id FROM bots WHERE lower(ens_subname)=? AND id<>? LIMIT 1`).get(sub, exceptBotId);
+}
+
+/** Pick a global-unique ens_subname; suffix with a bot id fragment on clash. */
+function allocateSubname(preferred: string, botId: string): string | null {
+  const base = normalizeSubname(preferred);
+  if (!base) return null;
+  const shortId = botId.replace(/^bot_/i, '').toLowerCase().slice(0, 6);
+  const candidates = shortId && shortId !== base ? [base, `${base}-${shortId}`.slice(0, 32)] : [base];
+  for (const c of candidates) {
+    if (!subnameTaken(c, botId)) return c;
+  }
+  return null;
+}
+
+/** Assign ENS subnames to every agent bot under ENS_PARENT when missing. */
 export function ensureEnsSubnamesForAllUsers() {
   const ids = (db.prepare('SELECT id FROM users').all() as { id: string }[]).map((r) => r.id);
   for (const id of ids) ensureEnsSubnamesForUser(id);
@@ -156,15 +174,21 @@ export function ensureEnsSubnamesForAllUsers() {
 
 export function ensureEnsSubnamesForUser(userId: string) {
   const rows = db.prepare(
-    `SELECT id, desk_role, ens_subname FROM bots WHERE user_id=? AND COALESCE(desk_role,'')<>'' AND COALESCE(hidden,0)=0`,
-  ).all(userId) as { id: string; desk_role: string; ens_subname: string }[];
+    `SELECT id, name, is_primary, desk_role, ens_subname FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0`,
+  ).all(userId) as { id: string; name: string; is_primary: number; desk_role: string; ens_subname: string }[];
   const ts = Date.now();
   for (const r of rows) {
     if (r.ens_subname?.trim()) continue;
-    if (!ROLES.includes(r.desk_role as Role)) continue;
-    const sub = normalizeSubname(r.desk_role);
-    const clash = db.prepare(`SELECT id FROM bots WHERE lower(ens_subname)=? AND id<>? LIMIT 1`).get(sub, r.id) as { id: string } | undefined;
-    if (clash) continue;
+    let preferred: string;
+    if (r.desk_role && ROLES.includes(r.desk_role as Role)) {
+      preferred = r.desk_role;
+    } else if (r.is_primary) {
+      preferred = normalizeSubname(env.primaryBotName) || 'chief';
+    } else {
+      preferred = r.name;
+    }
+    const sub = allocateSubname(preferred, r.id);
+    if (!sub) continue;
     db.prepare('UPDATE bots SET ens_subname=?, updated_at=? WHERE id=?').run(sub, ts, r.id);
   }
 }

@@ -2,16 +2,26 @@ import { loadDotenv } from './load-dotenv.js';
 
 loadDotenv();
 const { db } = await import('../src/db.js');
+const { fullEnsName, ensureEnsSubnamesForUser } = await import('../src/desk/botFleet.js');
 const { publishToSepolia, resolveName } = await import('../src/desk/fleet.js');
 const { publicClient } = await import('../src/ens/sepolia.js');
 
 const u = (db.prepare('SELECT id FROM users LIMIT 1').get() as { id: string }).id;
+ensureEnsSubnamesForUser(u);
 console.log('publish', await publishToSepolia(u));
-const parent = (process.env.ENS_PARENT ?? 'bleyleteam.eth').toLowerCase();
-for (const role of ['researcher', 'scout', 'cfo']) {
-  const name = `${role}.${parent}`;
+
+const bots = db.prepare(
+  `SELECT id, ens_subname FROM bots WHERE user_id=? AND COALESCE(kind,'agent')<>'room' AND COALESCE(hidden,0)=0 AND COALESCE(ens_subname,'')<>''`,
+).all(u) as { id: string; ens_subname: string }[];
+
+const client = publicClient();
+let ok = 0;
+for (const b of bots) {
+  const name = fullEnsName(b.ens_subname);
   const resolved = await resolveName(name, u);
-  const client = publicClient();
-  const hedera = await client.getEnsText({ name, key: 'hedera-account' });
-  console.log(name, { source: resolved?.source, hedera: resolved?.hederaAccount, chainHedera: hedera });
+  const hedera = await client.getEnsText({ name, key: 'hedera-account' }).catch(() => null);
+  const good = resolved?.source === 'sepolia' && !!resolved.hederaAccount;
+  if (good) ok++;
+  console.log(name, { source: resolved?.source, hedera: resolved?.hederaAccount, chainHedera: hedera, botId: b.id });
 }
+console.log(`verified ${ok}/${bots.length} names with Sepolia resolve`);

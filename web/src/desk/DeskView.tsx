@@ -6,7 +6,7 @@ import type { OfficeAgent } from './Office3D';
 import { AgentRoleIcon } from '../avatar/AgentRoleIcon';
 import { EnsLabel, EnsMark, EnsNameLink } from '../components/EnsMark';
 import { HederaAccountLink, ServiceEndpointLinks } from '../components/IdentityLinkRow';
-import { absoluteServiceUrl } from '../lib/identityLinks';
+import { absoluteServiceUrl, ensExplorerNameUrl } from '../lib/identityLinks';
 
 const Office3D = lazy(() => import('./Office3D').then((m) => ({ default: m.Office3D })));
 import './desk.css';
@@ -264,6 +264,15 @@ export function DeskView() {
           <span className="desk__chip desk__chip--ens">
             <EnsLabel markSize={14} href={state.parent}>{state.parent}</EnsLabel>
           </span>
+          <a
+            className="desk__chip desk__chip--link"
+            href={ensExplorerNameUrl(state.parent)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`View ${state.parent} and agent subnames on Sepolia`}
+          >
+            Namespace on Sepolia
+          </a>
           {state.ensLive ? <span className="desk__chip desk__chip--live">ENS Sepolia</span> : null}
           <span className="desk__chip">x402 · Launa</span>
           <span className={`desk__chip${state.treasuryDry ? ' is-dry' : ''}`}>Treasury {state.treasuryDry ? 'dry' : 'live'}</span>

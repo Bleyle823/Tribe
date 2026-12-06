@@ -61,6 +61,11 @@
 .desk__chip--ens { gap: 6px; }
 .desk__chip--ens .ens-label { font-size: 13px; }
 .desk__chip--live { color: #8ab4ff; border-color: rgba(99, 102, 241, 0.35); }
+.desk__chip--link {
+  color: #8ab4ff;
+  text-decoration: none;
+}
+.desk__chip--link:hover { text-decoration: underline; }
 .desk__chip--btn {
   cursor: pointer;
   background: var(--color-bg-elevated);

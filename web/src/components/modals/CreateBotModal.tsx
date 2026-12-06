@@ -6,7 +6,7 @@ import { api } from '../../lib/api';
 import { COLOR_ORDER, palette } from '../../lib/colors';
 import { useStore } from '../../store';
 import { Icon } from '../Icon';
-import { EnsMark } from '../EnsMark';
+import { EnsMark, EnsNameLink } from '../EnsMark';
 import { Modal } from './Modal';
 
 const ROWS = [PICKER_SHAPES.slice(0, 5), PICKER_SHAPES.slice(5, 10), PICKER_SHAPES.slice(10)];
@@ -116,11 +116,13 @@ export function CreateBotModal() {
           <p className="create-modal__hint ens-label">
             <EnsMark size={14} title="ENS" />
             <span>
-              Subname becomes{' '}
-              <code>
-                {ensSubname.trim() ? `${ensSubname.trim().toLowerCase()}.${ensParent}` : `name.${ensParent}`}
-              </code>{' '}
-              (ENS_PARENT on the server).
+              {ensSubname.trim() ? (
+                <>
+                  Resolves as <EnsNameLink name={`${ensSubname.trim().toLowerCase()}.${ensParent}`} markSize={12} /> on the desk and Sepolia.
+                </>
+              ) : (
+                <>Pick a subname under {ensParent} (ENS_PARENT on the server).</>
+              )}
             </span>
           </p>
           <div className="mode-pick" role="radiogroup" aria-label="Bot type">
