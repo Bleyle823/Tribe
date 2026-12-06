@@ -237,11 +237,25 @@ Copy [`.env.example`](.env.example). High-signal groups:
 
 | Track | Evidence in repo |
 |-------|------------------|
-| **Build with Uniswap** | [`server/src/plugins/providers/uniswap-trading.ts`](server/src/plugins/providers/uniswap-trading.ts), [`FEEDBACK.md`](FEEDBACK.md) |
+| **Build with Uniswap** | Trading API — see [Uniswap integration (judges)](#uniswap-integration-judges) below · [`FEEDBACK.md`](FEEDBACK.md) · [Qualification](docs/UNISWAP_HACKATHON_QUALIFICATION.md) |
 | **Smartest DeFi Agent (Hedera)** | [`server/src/desk/decide.ts`](server/src/desk/decide.ts), [`server/src/desk/hedera.ts`](server/src/desk/hedera.ts), `run_news_trader_brief` |
 | **Self-sustaining agent (Hedera)** | [`docs/HEDERA_SELF_SUSTAINING_AGENTS.md`](docs/HEDERA_SELF_SUSTAINING_AGENTS.md), public ledger [`GET /api/x402/economics`](server/src/desk/routes.ts) |
 
 Plan: [`docs/HACKATHON_PLAN.md`](docs/HACKATHON_PLAN.md) · Pitch: [`docs/PITCH_DECK.md`](docs/PITCH_DECK.md) · Economics: [`docs/HEDERA_SELF_SUSTAINING_AGENTS.md`](docs/HEDERA_SELF_SUSTAINING_AGENTS.md)
+
+### Uniswap integration (judges)
+
+**Stack:** [Uniswap Trading API](https://developers.uniswap.org/) (`POST /v1/quote`, `POST /v1/swap`) on the treasury EVM chain (default **Base Sepolia** `84532`), invoked by desk **CFO** agents via MCP.
+
+| What | Where |
+|------|--------|
+| Quote (`uniswap_quote_swap`) | [`uniswap-trading.ts` lines 28–55](server/src/plugins/providers/uniswap-trading.ts#L28-L55) |
+| Swap build + viem broadcast (`swap_via_uniswap`) | [`uniswap-trading.ts` lines 57–126](server/src/plugins/providers/uniswap-trading.ts#L57-L126) |
+| Tool registration & CFO-only swap gate | [`registry.ts` lines 76–145](server/src/plugins/registry.ts#L76-L145) |
+| Spend caps, router allowlist | [`treasury/config.ts`](server/src/treasury/config.ts), [`treasury/execute.ts`](server/src/treasury/execute.ts) |
+| Builder feedback (required for prize) | [`FEEDBACK.md`](FEEDBACK.md) → submit [hackathon feedback form](https://developers.uniswap.org/hackathon-feedback) with that URL |
+
+**Reproduce:** `UNISWAP_API_KEY=... node scripts/verify-uniswap.mjs` · `node tests/uniswap.mjs` (mocked, no key).
 
 ---
 

@@ -18,6 +18,12 @@
 
 See [`docs/ENS_HACKATHON_QUALIFICATION.md`](ENS_HACKATHON_QUALIFICATION.md).
 
-## Uniswap / DeFi agent tracks
+## Build with Uniswap
 
-Treasury plugins and CFO `swap_on_hedera` — see [`FEEDBACK.md`](../FEEDBACK.md) and [`docs/ARCHITECTURE.md`](ARCHITECTURE.md).
+- Integration map: [`docs/UNISWAP_HACKATHON_QUALIFICATION.md`](UNISWAP_HACKATHON_QUALIFICATION.md)
+- Required feedback: [`FEEDBACK.md`](../FEEDBACK.md) + [form](https://developers.uniswap.org/hackathon-feedback)
+- Verify: `node tests/uniswap.mjs` · `UNISWAP_API_KEY=... node scripts/verify-uniswap.mjs`
+
+## Other DeFi agent tracks
+
+Treasury Hedera swaps — [`docs/ARCHITECTURE.md`](ARCHITECTURE.md).
