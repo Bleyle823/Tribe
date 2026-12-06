@@ -351,6 +351,18 @@ const CORE_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'create_ens_desk_subnames',
+    description: 'Create researcher/scout/cfo subnames under ENS_PARENT on Sepolia (ENSv2). Requires SEPOLIA_PRIVATE_KEY for the parent owner or a registrar.',
+    parameters: obj({}),
+    activity: 'working',
+    label: 'Creating ENS subnames',
+    impl: async () => {
+      const { createDeskSubnames } = await import('../ens/subnames.js');
+      const r = await createDeskSubnames();
+      return { output: JSON.stringify(r), summary: r.created.length ? `Created ${r.created.length} subnames` : 'No new subnames' };
+    },
+  },
+  {
     name: 'publish_ens_agents',
     description: 'Publish this account’s desk/agent text records to Sepolia ENS (requires ENS_LIVE, SEPOLIA_PRIVATE_KEY, and subnames on chain).',
     parameters: obj({}),

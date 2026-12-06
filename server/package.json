@@ -18,7 +18,7 @@
   "dependencies": {
     "@composio/core": "^0.28.0",
     "@composio/openai": "^0.13.0",
-    "@ensdomains/ensjs": "^4.3.1",
+    "@ensdomains/ensjs": "^5.4.0",
     "@hashgraph/sdk": "^2.75.0",
     "@hono/node-server": "^2.1.6",
     "better-sqlite3": "^13.0.3",

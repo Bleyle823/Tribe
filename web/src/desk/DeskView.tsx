@@ -152,6 +152,30 @@ export function DeskView() {
     }
   };
 
+  const createSubnames = async () => {
+    setBusy(true);
+    setError(null);
+    setPublishNote(null);
+    try {
+      const result = await deskFetch<{ created: string[]; skipped: string[]; failed: { label: string; error: string }[]; parentOwner: string; publisher: string }>(
+        '/api/desk/ens/subnames',
+        { method: 'POST', body: '{}' },
+      );
+      const msg = [
+        result.created.length ? `Created: ${result.created.join(', ')}` : '',
+        result.skipped.length ? `Already on Sepolia: ${result.skipped.join(', ')}` : '',
+        result.failed.length ? `Failed: ${result.failed.map((f) => f.label).join(', ')} (use the wallet that owns ${state?.parent})` : '',
+        `Publisher ${result.publisher} · parent owner ${result.parentOwner}`,
+      ].filter(Boolean).join(' ');
+      setPublishNote(msg);
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const publishEns = async () => {
     setBusy(true);
     setError(null);
@@ -226,6 +250,9 @@ export function DeskView() {
           <span className={`desk__chip${state.ens?.ensLive ? ' is-live' : ' is-dry'}`}>
             ENS {state.ens?.ensLive ? 'Sepolia live' : 'off-chain fleet'}
           </span>
+          <button type="button" className="desk__chip desk__chip--btn" disabled={busy} onClick={createSubnames}>
+            Create desk subnames
+          </button>
           {state.ens?.canPublish ? (
             <button type="button" className="desk__chip desk__chip--btn" disabled={busy} onClick={publishEns}>
               Publish agents to Sepolia

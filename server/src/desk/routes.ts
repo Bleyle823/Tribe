@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { desk } from './config.js';
 import { decide, type Scenario } from './decide.js';
 import { ensChainStatus } from '../ens/config.js';
+import { createDeskSubnames, subnameOnChainStatus, DESK_SUBNAME_LABELS } from '../ens/subnames.js';
 import { editRecord, publishToSepolia, resolveName, recordOf, teamAgents } from './fleet.js';
 import { recordForBotId } from './botFleet.js';
 import { buy, challenge } from './x402.js';
@@ -19,6 +20,14 @@ deskApi.use('*', requireUser);
 deskApi.get('/plugins', (c) => c.json({ plugins: listPlugins() }));
 
 deskApi.get('/ens/status', async (c) => c.json(await ensChainStatus()));
+
+deskApi.get('/ens/subnames', async (c) => {
+  const labels = [...DESK_SUBNAME_LABELS];
+  const rows = await Promise.all(labels.map((l) => subnameOnChainStatus(l)));
+  return c.json({ parent: desk.parent, subnames: rows });
+});
+
+deskApi.post('/ens/subnames', async (c) => c.json(await createDeskSubnames()));
 
 deskApi.get('/state', async (c) => {
   const user = c.get('user');

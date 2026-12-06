@@ -21,11 +21,23 @@ SERVER_URL=https://your-api.example.com
 
 Tribe publishes text for names like `researcher.bleyleteam.eth`. Those labels must exist on Sepolia first.
 
-1. Open [ENS Explorer](https://explorer.ens.domains/) and switch to **Sepolia** (or use [app.ens.dev](https://app.ens.dev/) for the parent you already registered).
-2. Open **`bleyleteam.eth`** → **Subnames** (or roles / registry, depending on ENSv2 UI).
-3. Create at least: `researcher`, `scout`, `cfo` (and any per-bot labels from Bot settings).
+### Option A — Tribe script / API (ENSv2)
 
-Until subnames exist, **Publish agents to Sepolia** in the Web3 desk will revert on `setText`.
+`SEPOLIA_PRIVATE_KEY` **must be the wallet that owns `bleyleteam.eth`** (see owner on [sepolia.app](https://sepolia.app/ens/name/bleyleteam.eth)). A different “publish” wallet will get `register` reverts.
+
+```bash
+cd server && npx tsx scripts/ens-create-desk-subnames.ts
+```
+
+Or sign in and `POST /api/desk/ens/subnames`, or Web3 desk **Create desk subnames**, or bot tool `create_ens_desk_subnames`.
+
+### Option B — ENS app (manual)
+
+1. Open [app.ens.dev](https://app.ens.dev/) or [ENS Explorer](https://explorer.ens.domains/) on **Sepolia**.
+2. Open **`bleyleteam.eth`** → **Subnames**.
+3. Create `researcher`, `scout`, `cfo`.
+
+Until subnames exist, **Publish agents to Sepolia** will revert on `setText`.
 
 ## 3. Tribe UI and API
 
